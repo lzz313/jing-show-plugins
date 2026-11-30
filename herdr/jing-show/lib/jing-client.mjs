@@ -33,6 +33,10 @@ export const SOURCE_ORDER = [
   'simonw',
   'google-ai',
   'producthunt',
+  'cloudflare',
+  'hf-blog',
+  'openai',
+  'anthropic',
 ]
 
 const SOURCE_META = {
@@ -68,6 +72,10 @@ const SOURCE_META = {
     home: 'https://www.producthunt.com',
     color: '#da552f',
   },
+  'cloudflare': { name: 'Cloudflare Blog', shortName: 'Cloudflare', home: 'https://blog.cloudflare.com/', color: '#f48120' },
+  'hf-blog': { name: 'Hugging Face Blog', shortName: 'HF Blog', home: 'https://huggingface.co/blog', color: '#ffd21e' },
+  'openai': { name: 'OpenAI News', shortName: 'OpenAI', home: 'https://openai.com/news/', color: '#111111' },
+  'anthropic': { name: 'Anthropic', shortName: 'Anthropic', home: 'https://www.anthropic.com/news', color: '#b66b4b' },
 }
 
 export const SOURCES = Object.fromEntries(
@@ -680,6 +688,10 @@ export function formatMetric(item) {
       add(metrics.upvotes, '{n} 赞同')
       add(metrics.comments, '{n} 讨论')
       break
+    case 'cloudflare':
+    case 'hf-blog':
+    case 'openai':
+    case 'anthropic':
     case 'google-ai':
       if (typeof extra.category === 'string' && extra.category) parts.push(extra.category)
       break

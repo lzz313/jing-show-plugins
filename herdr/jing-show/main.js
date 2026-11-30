@@ -119,6 +119,10 @@ const SOURCE_LOGOS = {
   simonw: "simonw.png",
   "google-ai": "google.svg",
   producthunt: "producthunt.svg",
+  cloudflare: "cloudflare.svg",
+  "hf-blog": "huggingface.svg",
+  openai: "openai.svg",
+  anthropic: "anthropic.svg",
 };
 
 const SOURCE_INITIALS = {
@@ -134,6 +138,10 @@ const SOURCE_INITIALS = {
   simonw: "SW",
   "google-ai": "G",
   producthunt: "PH",
+  cloudflare: "CF",
+  "hf-blog": "HF",
+  openai: "OA",
+  anthropic: "A",
 };
 
 // ---------------------------------------------------------------------------

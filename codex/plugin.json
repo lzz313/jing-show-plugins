@@ -17,7 +17,7 @@
       "category": "Productivity",
       "capabilities": ["Read"],
       "shortDescription": "科技资讯时间线：最新、热点、上升，含原文与讨论。",
-      "longDescription": "用只读 MCP 工具浏览 jing.show 的公开时间线：最新、热点、上升三个视图，十一个来源，可按来源和时间筛选；读取单条正文、中文译文、原文与讨论；读取每日精选。",
+      "longDescription": "用只读 MCP 工具浏览 jing.show 的公开时间线：最新、热点、上升三个视图，十五个来源，可按来源和时间筛选；读取单条正文、中文译文、原文与讨论；读取每日精选。",
       "websiteURL": "https://jing.show",
       "defaultPrompt": "总结一下 jing.show 今天的热点"
     }

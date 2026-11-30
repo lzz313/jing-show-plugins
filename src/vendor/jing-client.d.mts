@@ -16,6 +16,10 @@ export type SourceId =
   | 'simonw'
   | 'google-ai'
   | 'producthunt'
+  | 'cloudflare'
+  | 'hf-blog'
+  | 'openai'
+  | 'anthropic'
 
 export type ViewId = 'latest' | 'hot' | 'rising'
 export type SourceSelection = SourceId | 'all'

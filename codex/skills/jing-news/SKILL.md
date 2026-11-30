@@ -1,12 +1,12 @@
 ---
 name: jing-news
-description: Read jing.show's public tech timeline with read-only MCP tools when the user asks what is happening in AI or tech news, wants a daily digest, or asks to summarize, compare or explain stories from Hacker News, V2EX, NodeSeek, LINUX DO, GitHub Trending, Reddit, X, Hugging Face Daily Papers, Simon Willison, Google AI or Product Hunt. Use it for jing.show requests; do not use it as a general web search.
+description: Read jing.show's public tech timeline with read-only MCP tools when the user asks what is happening in AI or tech news, wants a daily digest, or asks to summarize, compare or explain stories from Hacker News, V2EX, NodeSeek, LINUX DO, GitHub Trending, Reddit, X, Hugging Face Daily Papers, Simon Willison, Google AI, Product Hunt, Cloudflare Blog, Hugging Face Blog, OpenAI News or Anthropic. Use it for jing.show requests; do not use it as a general web search.
 ---
 
 # jing.show
 
 jing.show (`https://jing.show`) is a public Chinese-language tech timeline. It
-merges eleven sources into one feed, keeps English titles and summaries beside
+merges fifteen active sources into one feed, keeps English titles and summaries beside
 their Chinese translations, and archives a daily digest. Content is retained
 for 35 days.
 
