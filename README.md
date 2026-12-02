@@ -83,22 +83,24 @@ notes.
 
 ## Herdr: install the mod
 
-Herdr only sees real folders under `~/.config/herdr-app/mods/`; symlinked mod
-directories are not listed, so copy the folder:
+Use Python 3 and Git to install the mod or to migrate a copied version:
 
 ```sh
 git clone https://github.com/lzz313/jing-show-plugins.git
 cd jing-show-plugins
 
-rm -rf ~/.config/herdr-app/mods/jing-show
-cp -R herdr/jing-show ~/.config/herdr-app/mods/jing-show
+python3 herdr/jing-show/update.py install-local
 
 ~/.local/bin/herdr-app check ~/.config/herdr-app/mods/jing-show
 ~/.local/bin/herdr-app do tab.new --name "jing.show" --mod jing-show
 ```
 
-Update with `git pull` and copy the folder again. Uninstall by closing the
-pane/tab and removing the folder:
+If you already have a checkout, run `git pull` there before migrating.
+The jing.show header shows **升级** when a newer stable version is available.
+Click it and confirm the version. The installer backs up the previous copy and
+keeps the mod settings.
+Reopen the pane to use the installed version. If the old view persists, restart
+Herdr. To uninstall, close the pane or tab and remove the mod folder:
 
 ```sh
 rm -rf ~/.config/herdr-app/mods/jing-show
@@ -151,6 +153,7 @@ Code / Codex, so configure those agents with the same MCP server; see
 node scripts/sync-plugin-shared.mjs          # copy shared/ into the host plugins
 node scripts/sync-plugin-shared.mjs --check  # fail on drift
 npm test                                     # zero-dependency client tests
+python3 -B tests/test_herdr_update.py          # Herdr install and upgrade tests
 
 cd jing-show-plugins
 "$ORCA" plugin test .
@@ -159,8 +162,7 @@ cd jing-show-plugins
 ~/.local/bin/herdr-app check herdr/jing-show
 ```
 
-CI runs `npm run sync:check`, validates the JSON manifests and runs
-`npm test`.
+CI checks vendored files and manifests, then runs the client and updater tests.
 
 Edit the canonical files in `shared/` and regenerate the host copies.
 

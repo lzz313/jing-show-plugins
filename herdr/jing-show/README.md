@@ -11,6 +11,8 @@ format:
 ```
 mods/jing-show/
   main.js              # View subclass
+  update.py            # installer and Git tag updater
+  version.txt          # packaged version
   mod.json             # place none, 360 px, focusable
   logo.png             # colorful jing.show mark: pane header, "all" source
   logo-gray.png        # gray jing.show mark: tab-bar button
@@ -24,25 +26,26 @@ The mod is also published in
 [`lzz313/jing-show-plugins`](https://github.com/lzz313/jing-show-plugins)
 under `herdr/jing-show/`. Herdr 0.1.x only sees real folders under `mods/`: a
 symlinked mod directory is not listed by `tab.new --mod`, and per-file symlinks
-fail with "resolves outside the application directory". Clone and copy the
-folder instead:
+fail with "resolves outside the application directory". Use Python 3 and Git
+to install or migrate an older copied mod:
 
 ```sh
 git clone https://github.com/lzz313/jing-show-plugins.git
 cd jing-show-plugins
 
-rm -rf ~/.config/herdr-app/mods/jing-show
-cp -R herdr/jing-show ~/.config/herdr-app/mods/jing-show
-~/.local/bin/herdr-app check herdr/jing-show
+python3 herdr/jing-show/update.py install-local
+~/.local/bin/herdr-app check ~/.config/herdr-app/mods/jing-show
 ~/.local/bin/herdr-app do tab.new --name "jing.show" --mod jing-show
 ```
 
-From a checkout of the jingkan repository instead, copy
-`plugins/herdr/jing-show` the same way and check that folder.
+From a checkout of jingkan, run `python3 plugins/herdr/jing-show/update.py install-local`.
 
-After editing the mod, copy it again; the installed folder is an independent
-copy. `mod.json` says `"place": "none"`: Herdr does not create a permanent
-right column.
+The pane checks for updates in the background. When a new version is available,
+click **升级** in the header and confirm the target version. The installer saves
+a backup in `jing-show-backups/` under your Herdr app home. It respects
+`HERDR_APP_HOME` and preserves the installed
+`mod.json` and local extra files. Reopen the pane to use the installed version.
+If the old view persists, restart Herdr.
 
 To uninstall, close its pane/tab and remove the folder:
 
@@ -568,6 +571,7 @@ Changing the view, the source or refreshing starts again from the first page.
 ~/.local/bin/herdr-app do jing-show.model         # pick the summary model and level
 ~/.local/bin/herdr-app do jing-show.more          # load the next latest page
 ~/.local/bin/herdr-app do jing-show.refresh       # fetch again
+~/.local/bin/herdr-app do jing-show.upgrade       # check for an upgrade
 ~/.local/bin/herdr-app do jing-show.summarize     # summarize the selected item in place
 ~/.local/bin/herdr-app do tabs-jing.toggle-jing-show  # hide/show in this tab (tab-bar clone)
 ```

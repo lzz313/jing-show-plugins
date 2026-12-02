@@ -10,12 +10,21 @@ const hostState = {
   shared: new Map(),
   notifications: [],
   scrollCalls: [],
+  clicks: new Map(),
+  exec: null,
 }
 
 function makeChain() {
+  let id
   const proxy = new Proxy(() => proxy, {
     get(_target, prop) {
       if (prop === 'then') return undefined
+      if (prop === 'id') return (value) => { id = value; return proxy }
+      if (prop === 'when') return (condition, fn) => condition ? fn(proxy) : proxy
+      if (prop === 'on_click') return (fn) => {
+        if (id) hostState.clicks.set(id, fn)
+        return proxy
+      }
       return () => proxy
     },
   })
@@ -53,7 +62,8 @@ const VIRTUAL_MODULES = {
     export const appHome = () => '/tmp';
     export const home = () => '/tmp';
     export const checking = () => globalThis.__HERDR_TEST__.hostState.checking;
-    export const exec = async () => ({ code: 1, stdout: '', stderr: '' });
+    export const exec = async (...args) => globalThis.__HERDR_TEST__.hostState.exec?.(...args)
+      ?? { code: 1, stdout: '', stderr: '' };
     export const focused = () => ({ tab: 'tab-1' });
     export const nextCommand = () => new Promise(() => {});
     export const notify = (msg) => globalThis.__HERDR_TEST__.hostState.notifications.push(msg);
@@ -222,10 +232,59 @@ beforeEach(() => {
   hostState.shared.clear()
   hostState.notifications.length = 0
   hostState.scrollCalls.length = 0
+  hostState.clicks.clear()
+  hostState.exec = null
 })
 
 afterEach(() => {
   globalThis.fetch = originalFetch
+})
+
+it('shows the upgrade button only after detecting a new release and installs on confirmation', async () => {
+  const mod = new JingShow()
+  const cx = makeCx()
+  globalThis.fetch = async () => makeResponse(makeFeed([]))
+  const calls = []
+  let available = null
+  hostState.exec = (program, args, options) => {
+    calls.push([program, args, options.on])
+    const data = args[3] === 'check' ? { current: '0.5.0', available } : { version: '0.6.0' }
+    return { code: 0, stdout: JSON.stringify(data) }
+  }
+  const helper = ['/tmp/mods/jing-show/update.py', '--app-home', '/tmp']
+  const checkCall = ['python3', [...helper, 'check'], null]
+
+  mod.init({}, cx)
+  mod.render(cx)
+  assert.equal(hostState.clicks.has('jing-upgrade'), false)
+  await cx.flush()
+  mod.render(cx)
+  assert.deepEqual(calls, [checkCall])
+  assert.equal(hostState.clicks.has('jing-upgrade'), false)
+  assert.equal(mod.upgrade, null)
+
+  available = { version: '0.6.0', commit: 'a'.repeat(40) }
+  cx.timers.find(({ ms }) => ms === 60 * 60_000).fn(cx)
+  await cx.flush()
+  assert.deepEqual(calls, [checkCall, checkCall])
+  assert.equal(mod.upgrade, null)
+  mod.render(cx)
+
+  const check = hostState.clicks.get('jing-upgrade')
+  check({}, cx)
+  check({}, cx)
+  await cx.flush()
+  assert.deepEqual(calls, [checkCall, checkCall, checkCall])
+  assert.match(mod.upgrade.text, /v0\.5\.0.+v0\.6\.0/)
+
+  mod.render(cx)
+  hostState.clicks.get('jing-upgrade-install')({}, cx)
+  await cx.flush()
+  assert.deepEqual(calls[3], ['python3', [...helper, 'install', available.version, available.commit], null])
+  assert.match(mod.upgrade.text, /已安装 v0\.6\.0/)
+  hostState.clicks.clear()
+  mod.render(cx)
+  assert.equal(hostState.clicks.has('jing-upgrade'), false)
 })
 
 it('loads the selected reply count on demand again after closing', async () => {

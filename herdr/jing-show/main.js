@@ -40,6 +40,7 @@ const SESSION_KEY = "jing-show.session";
 const SIZE_KEY = "jing-show.size";
 const EXTENT_KEY = "jing-show.extent";
 const REFRESH_MS = 5 * 60_000;
+const UPGRADE_CHECK_MS = 60 * 60_000;
 
 // The pane is also read on 1x displays (a 24" 1080p panel), where CJK at the
 // shipped 12.5 px reads small and muddy. Size the whole pane one step up;
@@ -536,6 +537,9 @@ export default class JingShow extends View {
     this.summary = null;
     this.summaryReq = 0;
     this.replyPanel = null;
+    this.upgrade = null;
+    this.upgradeRequest = null;
+    this.hasUpgrade = false;
     this.error = null;
     this.lastUpdated = 0;
     this.dataVersion = 0;
@@ -579,6 +583,8 @@ export default class JingShow extends View {
     cx.timer.every(REFRESH_MS, (cx) =>
       this.fetch(cx, { quiet: true, force: true }),
     );
+    this.runUpgrade("check", [], cx, { quiet: true });
+    cx.timer.every(UPGRADE_CHECK_MS, (cx) => this.runUpgrade("check", [], cx, { quiet: true }));
     cx.spawn(async (cx) => {
       for (;;) {
         const command = await nextCommand();
@@ -590,6 +596,8 @@ export default class JingShow extends View {
           cx.notify();
         } else if (command === "summarize") {
           this.summarize(cx);
+        } else if (command === "upgrade") {
+          this.runUpgrade("check", [], cx);
         } else if (command === "sources") {
           this.toggleSources(cx);
         } else if (command === "model") {
@@ -1596,6 +1604,71 @@ export default class JingShow extends View {
     cx.notify();
   }
 
+  runUpgrade(command, args, cx, { quiet = false } = {}) {
+    if (checking() || (quiet && this.upgrade)) return;
+    if (this.upgradeRequest) {
+      if (!quiet && command === "check" && !this.upgrade) {
+        this.upgrade = this.upgradeRequest;
+        cx.notify();
+      }
+      return;
+    }
+    const pending = { busy: true, text: command === "check" ? "正在检查升级…" : "正在安装升级…" };
+    this.upgradeRequest = pending;
+    if (!quiet) {
+      this.upgrade = pending;
+      cx.notify();
+    }
+    cx.spawn(async (cx) => {
+      let next;
+      try {
+        const app = appHome();
+        const result = await exec("python3", [
+          join(app, "mods", "jing-show", "update.py"),
+          "--app-home", app, command, ...args,
+        ], { timeout: 120_000, cwd: app, on: null });
+        const data = JSON.parse(result.stdout);
+        if (result.code !== 0 || data.error) throw new Error(data.error || "升级程序执行失败");
+        if (command === "check") {
+          const current = data.current ? `v${data.current}` : "本地版";
+          next = data.available
+            ? { text: `当前 ${current} · 可升级至 v${data.available.version}`, available: data.available }
+            : { text: `当前 ${current} · 没有可用升级` };
+        } else {
+          next = { text: `已安装 v${data.version}。重新打开 jing.show 面板即可使用。` };
+        }
+      } catch (error) {
+        next = { error: true, text: error instanceof SyntaxError
+          ? "无法读取升级结果"
+          : error instanceof Error ? error.message : "升级失败" };
+      }
+      this.upgradeRequest = null;
+      if (command === "check") this.hasUpgrade = Boolean(next.available);
+      else if (!next.error) this.hasUpgrade = false;
+      if (this.upgrade === pending) this.upgrade = next;
+      cx.notify();
+    });
+  }
+
+  upgradePanel(t) {
+    const state = this.upgrade;
+    const button = (id, label, onClick) => div().id(id).flex_none().px(6).py(2).cursor_pointer()
+      .text_color(t.accent).hover((s) => s.bg(t.hover)).on_click((_e, cx) => onClick(cx)).child(label);
+    const status = h_flex().items_center().gap(6)
+      .child(div().flex_1().min_w(0).text_color(state.error ? t.ansi1 : t.muted).child(state.text))
+      .when(!state.busy, (row) => row.child(button("jing-upgrade-close", "关闭", (cx) => {
+        this.upgrade = null;
+        cx.notify();
+      })));
+    return v_flex().id("jing-upgrade-panel").flex_none().px(10).py(6).gap(4).border_b(1).border_color(t.border)
+      .text_size(fs(10))
+      .child(status)
+      .when(!state.busy && Boolean(state.available), (el) => el.child(h_flex().child(
+        button("jing-upgrade-install", `升级到 v${state.available.version}`,
+          (cx) => this.runUpgrade("install", [state.available.version, state.available.commit], cx)),
+      )));
+  }
+
   toggleReplies(item, cx) {
     if (!item?.replyLabel) return;
     if (this.replyPanel?.item.id === item.id) {
@@ -2219,6 +2292,11 @@ export default class JingShow extends View {
       .child(div().flex_1())
       .child(sourceChip)
       .child(refreshButton)
+      .when(this.hasUpgrade, (el) => el.child(div().id("jing-upgrade").flex_none().px(5).py(2).rounded(5)
+        .text_size(fs(10)).text_color(t.muted).cursor_pointer().hover((s) => s.bg(t.hover))
+        .accessibility_label("检查 jing.show 插件升级")
+        .on_click((_e, cx) => this.runUpgrade("check", [], cx))
+        .child("升级")))
       .child(siteButton);
 
     const picker = v_flex()
@@ -2364,6 +2442,7 @@ export default class JingShow extends View {
       .on_mouse_down("left", () => this.handle.focus())
       .on_size_change((size, cx) => this.rememberSize(size, cx))
       .child(header)
+      .when(Boolean(this.upgrade), (el) => el.child(this.upgradePanel(t)))
       .when(this.sourcesOpen, (el) => el.child(picker))
       .when(this.modelsOpen, (el) => el.child(this.modelPicker(t)))
       .child(list)
