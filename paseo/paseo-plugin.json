@@ -1,0 +1,6 @@
+{
+  "id": "jing-show",
+  "name": "jing.show",
+  "description": "Browse the jing.show tech news timeline inside a Paseo workspace.",
+  "requirements": { "paseo": ">=0.17.4" }
+}

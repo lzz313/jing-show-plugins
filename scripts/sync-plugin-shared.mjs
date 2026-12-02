@@ -2,8 +2,7 @@
 /**
  * Copy the canonical shared client into each host plugin.
  *
- * Orca validates only files inside a plugin folder, and Herdr loads modules
- * beside the mod, so both hosts need their own copy. This script is the only
+ * Each host loads files from its own plugin directory. This script is the only
  * writer; tests assert the copies stay byte-identical to the canonical source.
  *
  *   node scripts/sync-plugin-shared.mjs          # write the copies
@@ -18,6 +17,7 @@ const files = ['jing-client.mjs', 'jing-client.d.mts']
 const targets = [
   'herdr/jing-show/lib',
   'src/vendor',
+  'paseo/shared',
 ]
 
 const check = process.argv.includes('--check')

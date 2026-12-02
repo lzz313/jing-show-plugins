@@ -2,7 +2,7 @@
   "name": "jing-show-plugins",
   "version": "0.3.0",
   "private": true,
-  "description": "jing.show plugins for Orca, Herdr, Codex and T3 Code",
+  "description": "jing.show plugins for Orca, Herdr, Paseo, Codex and T3 Code",
   "scripts": {
     "sync:plugins": "node scripts/sync-plugin-shared.mjs",
     "sync:check": "node scripts/sync-plugin-shared.mjs --check",
