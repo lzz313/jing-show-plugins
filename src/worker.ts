@@ -6,7 +6,7 @@ import { homedir } from 'node:os'
 import { join } from 'node:path'
 import type { OrcaWorkerApi, PanelRequestContext } from 'orca/worker'
 import type { FeedItemView, FeedViewData } from './vendor/jing-client.mjs'
-import { buildPrompt, fetchFeed } from './vendor/jing-client.mjs'
+import { buildPrompt, fetchFeed, fetchReplies } from './vendor/jing-client.mjs'
 import type {
   ModelCatalog,
   SummaryChoice,
@@ -339,6 +339,8 @@ export default function activate(orca: OrcaWorkerApi): void {
     if (!cursor) remember(key, data)
     return data
   })
+
+  orca.panels.handle('replies.get', ({ id }, context) => fetchReplies(id, { signal: context.signal }))
 
   orca.panels.handle('models.list', async (_input, context: PanelRequestContext) => {
     const now = Date.now()

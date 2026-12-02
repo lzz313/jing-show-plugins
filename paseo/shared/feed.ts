@@ -17,6 +17,7 @@ const cardSchema = z.object({
   sourceName: z.string(),
   timeLabel: z.string(),
   url: z.string(),
+  replyLabel: z.string().optional(),
 })
 
 export type FeedCard = z.infer<typeof cardSchema>
@@ -27,5 +28,21 @@ export const getFeed = defineRpc({
   output: z.object({
     items: z.array(cardSchema),
     nextCursor: z.string().nullable(),
+  }),
+})
+
+export const getReplies = defineRpc({
+  name: 'replies.get',
+  input: z.object({ id: z.string().min(1) }),
+  output: z.object({
+    replies: z.array(z.object({
+      author: z.string(),
+      text: z.string(),
+      createdAt: z.number(),
+      depth: z.number(),
+      floor: z.number(),
+      replyTo: z.number(),
+    })),
+    truncated: z.boolean(),
   }),
 })

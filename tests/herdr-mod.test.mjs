@@ -228,6 +228,28 @@ afterEach(() => {
   globalThis.fetch = originalFetch
 })
 
+it('loads the selected reply count on demand again after closing', async () => {
+  const mod = new JingShow()
+  const cx = makeCx()
+  const item = { id: 'hn:10', replyLabel: '2 评论' }
+  let calls = 0
+  globalThis.fetch = async (url, init) => {
+    assert.equal(url, 'https://jing.show/api/context/hn%3A10?part=replies')
+    assert.equal(init.cache, 'no-store')
+    return makeResponse({ parts: [{
+      kind: 'json', content: JSON.stringify({ comments: [{ author: 'reader', content: `reply ${++calls}` }] }),
+    }] })
+  }
+  mod.toggleReplies(item, cx)
+  await cx.flush()
+  assert.equal(mod.replyPanel.data.replies[0].text, 'reply 1')
+  mod.toggleReplies(item, cx)
+  assert.equal(mod.replyPanel, null)
+  mod.toggleReplies(item, cx)
+  await cx.flush()
+  assert.equal(mod.replyPanel.data.replies[0].text, 'reply 2')
+})
+
 describe('Herdr JingShow mod: auto-fill and tab preloading', () => {
   it('auto-loads the next page when switching source yields too few items', async () => {
     const calls = []

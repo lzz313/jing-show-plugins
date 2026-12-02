@@ -160,6 +160,30 @@ test('picks a model and level and sends them with the next summary', async () =>
   await view.unmount()
 })
 
+test('opens replies from the existing count and fetches again after closing', async () => {
+  let reads = 0
+  const host = mockHost({ requests: {
+    'feed.get': { ...feed, items: [item({ replyLabel: '32 回复' })] },
+    'models.list': catalog,
+    'replies.get': () => ({
+      replies: [{ author: 'alice', text: `第 ${++reads} 次读取`, createdAt: 0, depth: 0, floor: 0, replyTo: 0 }],
+      truncated: false,
+    }),
+  } })
+  const view = await mount(panel, { host })
+  const count = () => view.findAll({ text: '32 回复' })[0]
+  assert.ok(count())
+  assert.equal(reads, 0)
+  await view.press(count())
+  assert.ok(view.find({ text: '第 1 次读取' }))
+  await view.press(view.findAll({ text: '关闭回复' })[0])
+  assert.equal(view.find({ text: '第 1 次读取' }), null)
+  await view.press(count())
+  assert.ok(view.find({ text: '第 2 次读取' }))
+  assert.deepEqual(view.errors, [])
+  await view.unmount()
+})
+
 test('shows a summary error and can hand the prompt to an agent', async () => {
   const host = mockHost({
     requests: {

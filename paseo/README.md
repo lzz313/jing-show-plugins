@@ -20,6 +20,8 @@ the daemon host. Verify the installation with `paseo plugin ls jing-show`.
 Open a workspace and choose **打开 jing.show** in the command center. The
 panel is also available from the Explorer's panel picker. On phones, the same
 panel opens in the workspace's single pane. View and source are saved per tab.
+Use a card's reply or comment count to read V2EX, LINUX DO, and Hacker News
+replies in the current workspace.
 
 ```sh
 paseo plugin update jing-show

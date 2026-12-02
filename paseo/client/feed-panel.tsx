@@ -5,12 +5,14 @@ import { useMemo, useState } from 'react'
 import { ActivityIndicator, FlatList, Pressable, StyleSheet, Text, View } from 'react-native'
 import { defaultFilters, filtersSchema, getFeed, type FeedCard } from '../shared/feed'
 import { sourceOptions, VIEWS } from '../shared/jing-client.mjs'
+import { ReplySheet } from './reply-sheet'
 
 const sources = sourceOptions()
 
 export function FeedPanel({ theme, layout, host, tab }: PluginWorkspacePanelProps) {
   const [filters, setFilters] = useTabState(tab, filtersSchema, defaultFilters)
   const [sourcePickerOpen, setSourcePickerOpen] = useState(false)
+  const [replyItem, setReplyItem] = useState<FeedCard | null>(null)
   const fetchPage = useRpc(getFeed)
   const toast = useToast()
   const colors = theme.colors
@@ -89,9 +91,17 @@ export function FeedPanel({ theme, layout, host, tab }: PluginWorkspacePanelProp
         contentContainerStyle={styles.listContent}
         renderItem={({ item }) => (
           <View style={styles.card}>
-            <Text style={styles.metadata} numberOfLines={1}>
-              {[item.sourceName, item.timeLabel].filter(Boolean).join(' · ')}
-            </Text>
+            <View style={styles.cardMeta}>
+              <Text style={styles.metadata} numberOfLines={1}>
+                {[item.sourceName, item.timeLabel].filter(Boolean).join(' · ')}
+              </Text>
+              {item.replyLabel ? (
+                <Pressable accessibilityRole="button" accessibilityLabel={`${item.replyLabel}，查看回复`}
+                  hitSlop={8} onPress={() => setReplyItem(item)}>
+                  <Text style={[styles.metadata, styles.replyLink]}>{item.replyLabel}</Text>
+                </Pressable>
+              ) : null}
+            </View>
             {item.url ? (
               <ExternalLink href={item.url} onError={() => toast.error('无法打开原文')}>
                 <Text style={styles.link}>{item.title}</Text>
@@ -135,6 +145,10 @@ export function FeedPanel({ theme, layout, host, tab }: PluginWorkspacePanelProp
           </View>
         ) : null}
       />
+
+      {replyItem ? (
+        <ReplySheet key={replyItem.id} item={replyItem} theme={theme} onClose={() => setReplyItem(null)} />
+      ) : null}
 
       <Modal open={sourcePickerOpen} onOpenChange={setSourcePickerOpen} title="按来源筛选">
         <Modal.Content contentContainerStyle={styles.sourcePicker}>
@@ -187,6 +201,8 @@ function createStyles(colors: PluginWorkspacePanelProps['theme']['colors'], comp
     list: { flex: 1 },
     listContent: { padding, gap: 8 },
     card: { padding: 12, backgroundColor: colors.surface1, borderRadius: 10, gap: 5 },
+    cardMeta: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 8 },
+    replyLink: { color: colors.accent, textDecorationLine: 'underline' },
     metadata: { color: colors.foregroundMuted, fontSize: 12, lineHeight: 18 },
     title: { color: colors.foreground, fontSize: 16, lineHeight: 23, fontWeight: '600' },
     link: { color: colors.foreground, fontSize: 16, lineHeight: 23, fontWeight: '600', textDecorationLine: 'underline' },

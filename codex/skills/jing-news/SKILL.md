@@ -21,7 +21,7 @@ answer must come from a tool result.
 | `get_feed` | Latest / hot / rising pages; filter by `source`, `from`, `to`; `limit` ≤ 25 |
 | `get_item` | One item by id, including body and Chinese translation |
 | `get_items` | Up to 100 items at once, plus which ids are missing |
-| `get_context` | Original text and discussion (HN comments, V2EX / LINUX DO replies, GitHub README, X post, Reddit thread, paper or article) |
+| `get_context` | Original text and discussion. For live HN, V2EX or LINUX DO replies, pass `part: "replies"`. |
 | `get_meta` | Snapshot version, update time, per-source health |
 | `get_daily_digest` | Daily digest for a Beijing date, or the latest one |
 

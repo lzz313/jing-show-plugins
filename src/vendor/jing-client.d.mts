@@ -51,6 +51,7 @@ export interface FeedItemView {
   publishedAt: number
   timeLabel: string
   metricLabel: string
+  replyLabel?: string
   isHot: boolean
   hotScore: number
 }
@@ -89,6 +90,7 @@ export type FetchLike = (
     method?: string
     headers?: Record<string, string>
     signal?: AbortSignal
+    cache?: 'no-store'
   },
 ) => Promise<FetchLikeResponse>
 
@@ -121,6 +123,24 @@ export function sourceOptions(): { value: SourceSelection; label: string }[]
 export function viewLabel(value: string): string
 export function feedLimit(view: ViewId): number
 export function fetchFeed(options?: FetchFeedOptions): Promise<FeedViewData>
+export interface ReplyView {
+  author: string
+  text: string
+  createdAt: number
+  depth: number
+  floor: number
+  replyTo: number
+}
+export interface ReplyData {
+  replies: ReplyView[]
+  truncated: boolean
+}
+export function supportsReplies(source: unknown): boolean
+export function otherMetrics(item: Pick<FeedItemView, 'metricLabel' | 'replyLabel'>): string
+export function fetchReplies(id: string, options?: Pick<FetchFeedOptions, 'fetchImpl' | 'timeoutMs' | 'signal'>): Promise<ReplyData>
+export function toReplyView(context: unknown): ReplyData
+export function formatReplyMeta(reply: ReplyView): string
+export function replyLoadError(error: unknown): string
 export function appendFeedPage(
   current: FeedViewData,
   next: FeedViewData,

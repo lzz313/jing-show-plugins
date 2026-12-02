@@ -505,6 +505,7 @@ update.
 | `Enter` | Open the original link |
 | `o` | Open the jing.show site in the browser at the current source filter |
 | `y` | Copy the original link |
+| `d` | Open or close replies for the selected V2EX, LINUX DO, or Hacker News item. The count also works by click. |
 | `Shift+S` | Summarize the selected item in place with the local fast model |
 | `?` | Show all shortcuts |
 

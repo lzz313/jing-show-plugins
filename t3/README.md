@@ -68,6 +68,8 @@ untrusted-content rule.
 
 `get_context` is limited to 60 calls per IP per day; `get_feed` and the other
 read tools reuse the public snapshot.
+For live replies from HN, V2EX, or LINUX DO, ask the agent to call `get_context`
+with `part: "replies"`.
 
 ## When T3 ships a plugin host
 

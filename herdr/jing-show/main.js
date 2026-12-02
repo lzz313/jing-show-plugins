@@ -24,8 +24,12 @@ import {
   appendFeedPage,
   buildPrompt,
   fetchFeed,
+  fetchReplies,
   formatClock,
+  formatReplyMeta,
   isSourceId,
+  otherMetrics,
+  replyLoadError,
 } from "./lib/jing-client.mjs";
 
 const CACHE_KEY = "jing-show.feed";
@@ -531,6 +535,7 @@ export default class JingShow extends View {
     this.wheelAcc = 0;
     this.summary = null;
     this.summaryReq = 0;
+    this.replyPanel = null;
     this.error = null;
     this.lastUpdated = 0;
     this.dataVersion = 0;
@@ -1173,6 +1178,7 @@ export default class JingShow extends View {
     this.savedSelectedId = null;
     this.summary = null;
     this.summaryReq++;
+    this.replyPanel = null;
     this.error = null;
 
     const cached = this.cacheGet(this.feedKey(view, this.source));
@@ -1250,6 +1256,7 @@ export default class JingShow extends View {
       this.savedSelectedId = null;
       this.summary = null;
       this.summaryReq++;
+      this.replyPanel = null;
       this.error = null;
 
       const cached = this.cacheGet(this.feedKey(this.view, value));
@@ -1589,6 +1596,30 @@ export default class JingShow extends View {
     cx.notify();
   }
 
+  toggleReplies(item, cx) {
+    if (!item?.replyLabel) return;
+    if (this.replyPanel?.item.id === item.id) {
+      this.replyPanel = null;
+      cx.notify();
+      return;
+    }
+    this.loadReplies(item, cx);
+  }
+
+  loadReplies(item, cx) {
+    const panel = { item, data: null, error: "", visible: 20 };
+    this.replyPanel = panel;
+    cx.notify();
+    cx.spawn(async (cx) => {
+      try {
+        panel.data = await fetchReplies(item.id, { fetchImpl: herdrFetch });
+      } catch (error) {
+        panel.error = replyLoadError(error);
+      }
+      if (this.replyPanel === panel) cx.notify();
+    });
+  }
+
   key(event, cx) {
     // Leave OS and Herdr shortcuts alone: Cmd+1/2/3, Cmd+M, Cmd+R and the
     // Ctrl/Alt combinations must reach the app instead of becoming a view
@@ -1651,6 +1682,7 @@ export default class JingShow extends View {
     } else if (char === "S" || (shift && char === "s")) this.summarize(cx);
     else if (char === "s") this.toggleSources(cx);
     else if (char === "m") this.toggleModels(cx);
+    else if (char === "d") this.toggleReplies(this.selectedItem(), cx);
     else if (char === "n") this.loadMore(cx);
     else if (char === "r") {
       this.error = null;
@@ -1661,6 +1693,9 @@ export default class JingShow extends View {
     else if (char === "y") this.copySelected(cx);
     else if (char === "?") {
       this.showHelp = !this.showHelp;
+      cx.notify();
+    } else if (key === "escape" && this.replyPanel) {
+      this.replyPanel = null;
       cx.notify();
     } else if (key === "escape" && this.summary) {
       this.closeSummary(cx);
@@ -1777,8 +1812,32 @@ export default class JingShow extends View {
     return `更新于 ${formatClock(this.lastUpdated)} · ${count}`;
   }
 
+  replyBlock(panel, t) {
+    const text = (value, tone = t.muted) => div().text_size(fs(11)).text_color(tone).child(value);
+    const action = (label, run) => text(label, t.accent).cursor_pointer().on_click((_event, cx) => {
+      cx.stop_propagation();
+      run(cx);
+    });
+    return v_flex().gap(6).pt(6).border_t(1).border_color(t.border)
+      .child(h_flex().gap(8).child(text("原帖回复")).child(action("关闭回复", (cx) => this.toggleReplies(panel.item, cx))))
+      .when(Boolean(panel.error), (el) => el.child(text(panel.error, t.ansi1))
+        .child(action("重试", (cx) => this.loadReplies(panel.item, cx))))
+      .when(!panel.error && !panel.data, (el) => el.child(text("正在读取回复…")))
+      .when(Boolean(panel.data), (el) => el
+        .when(panel.data.replies.length === 0, (list) => list.child(text("暂无回复")))
+        .children(panel.data.replies.slice(0, panel.visible).map((reply) =>
+          v_flex().pl(reply.depth * 8).child(text(formatReplyMeta(reply), t.dim)).child(text(reply.text, t.foreground))
+        ))
+        .when(panel.visible < panel.data.replies.length, (list) => list.child(action("查看更多", (cx) => {
+          panel.visible += 20;
+          cx.notify();
+        })))
+        .when(panel.data.truncated, (list) => list.child(text("仅显示部分回复，完整内容可在原帖查看。"))));
+  }
+
   row(item, index, t) {
     const selected = index === this.selected;
+    const metrics = otherMetrics(item);
     return v_flex()
       .id(`jing-item-${item.id}`)
       .flex_none()
@@ -1806,11 +1865,18 @@ export default class JingShow extends View {
           .child(div().text_size(fs(10)).text_color(t.muted).child(item.sourceShort))
           .child(div().text_size(fs(10)).text_color(t.dim).child(item.timeLabel))
           .child(div().flex_1())
-          .when(Boolean(item.metricLabel), (el) =>
+          .when(Boolean(metrics), (el) =>
             el.child(
-              div().text_size(fs(10)).text_color(t.dim).child(item.metricLabel),
+              div().text_size(fs(10)).text_color(t.dim).child(metrics),
             ),
           )
+          .when(Boolean(item.replyLabel), (el) => el.child(
+            div().id(`jing-replies-${item.id}`).text_size(fs(10)).text_color(t.accent)
+              .cursor_pointer().child(item.replyLabel).on_click((_event, cx) => {
+                cx.stop_propagation();
+                this.toggleReplies(item, cx);
+              }),
+          ))
           .when(item.isHot, (el) =>
             el.child(
               div()
@@ -1862,7 +1928,8 @@ export default class JingShow extends View {
       // The summary grows inside the selected row, right under its content.
       .when(this.summary?.itemId === item.id, (el) =>
         el.child(this.summaryBlock(item, t)),
-      );
+      )
+      .when(this.replyPanel?.item.id === item.id, (el) => el.child(this.replyBlock(this.replyPanel, t)));
   }
 
   modelPicker(t) {

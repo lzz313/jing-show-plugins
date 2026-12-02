@@ -26,13 +26,17 @@ import {
 import type {
   FeedItemView,
   FeedViewData,
+  ReplyData,
   SourceSelection,
   ViewId,
 } from './vendor/jing-client.mjs'
 import {
   appendFeedPage,
   formatClock,
+  formatReplyMeta,
   isSourceId,
+  otherMetrics,
+  replyLoadError,
   sourceOptions,
   VIEWS,
 } from './vendor/jing-client.mjs'
@@ -101,6 +105,16 @@ const summary = atom<SummaryState | null>(null)
 const summarySeq = atom(0)
 /** The in-flight summary; aborted when the block closes or the item changes. */
 let summaryController: AbortController | null = null
+
+interface ReplyPanelState {
+  itemId: string
+  data: ReplyData | null
+  error: string
+  visible: number
+}
+
+const replies = atom<ReplyPanelState | null>(null)
+let replyController: AbortController | null = null
 
 interface PanelCacheEntry {
   data: FeedViewData
@@ -222,7 +236,10 @@ async function load(refresh: boolean): Promise<void> {
   set(loadingMore, false)
   set(error, null)
   autoFillCount = 0
-  if (refresh) closeSummary()
+  if (refresh) {
+    closeSummary()
+    closeReplies()
+  }
   const requestedView = read(view)
   const requestedSource = read(source)
   const key = feedKey(requestedView, requestedSource)
@@ -467,6 +484,7 @@ export function setup(ctx: PanelContext): void {
   }, REFRESH_MS)
   ctx.subscriptions.push({
     dispose: () => {
+      closeReplies()
       clearInterval(timer)
       if (panelSession === session) {
         panelSession++
@@ -493,6 +511,7 @@ function applySelectionChange(): void {
   set(loadingMore, false)
   set(error, null)
   closeSummary()
+  closeReplies()
   clearTransientMessages()
 
   const cached = cacheGet(feedKey(nextView, nextSource))
@@ -645,6 +664,26 @@ function closeSummary(): void {
   set(summary, null)
 }
 
+function closeReplies(): void {
+  replyController?.abort()
+  replyController = null
+  set(replies, null)
+}
+
+async function loadReplies(item: FeedItemView): Promise<void> {
+  closeReplies()
+  const controller = new AbortController()
+  replyController = controller
+  const state = { itemId: item.id, data: null, error: '', visible: 20 }
+  set(replies, state)
+  try {
+    const data = await plugin.request('replies.get', { id: item.id }, { signal: controller.signal })
+    if (!controller.signal.aborted) set(replies, { ...state, data })
+  } catch (error) {
+    if (!controller.signal.aborted) set(replies, { ...state, error: replyLoadError(error) })
+  }
+}
+
 async function summarize(item: FeedItemView): Promise<void> {
   const request = read(summarySeq) + 1
   set(summarySeq, request)
@@ -778,9 +817,43 @@ function SummaryBlock({
   )
 }
 
+function ReplyBlock({ item, state }: { item: FeedItemView; state: ReplyPanelState }) {
+  return (
+    <Box direction="column" gap="xs" padding="sm" border radius="sm" background="muted">
+      <Row justify="between" align="center">
+        <Text size="xs" weight="semibold">原帖回复</Text>
+        <Button size="xs" variant="ghost" onPress={closeReplies}>关闭回复</Button>
+      </Row>
+      {state.error ? (
+        <Stack gap="xs">
+          <Text tone="danger" size="sm">{state.error}</Text>
+          <Link onPress={() => void loadReplies(item)}>重试</Link>
+        </Stack>
+      ) : !state.data ? <Text muted size="sm">正在读取回复…</Text> : (
+        <Stack gap="sm">
+          {state.data.replies.length === 0 ? <Text muted size="sm">暂无回复</Text> : null}
+          {state.data.replies.slice(0, state.visible).map((reply, index) => (
+            <Box key={index} direction="column" gap="xs" padding={reply.depth ? 'xs' : undefined}>
+              <Text muted size="xs">{formatReplyMeta(reply)}</Text>
+              <Text size="sm">{reply.text}</Text>
+            </Box>
+          ))}
+          {state.visible < state.data.replies.length ? (
+            <Link onPress={() => set(replies, { ...state, visible: state.visible + 20 })}>查看更多</Link>
+          ) : null}
+          {state.data.truncated ? <Text muted size="xs">仅显示部分回复，完整内容可在原帖查看。</Text> : null}
+        </Stack>
+      )}
+    </Box>
+  )
+}
+
 function ItemCard({ item }: { item: FeedItemView }) {
   const current = read(summary)
   const isCurrent = current?.itemId === item.id
+  const replyPanel = read(replies)
+  const isReplyOpen = replyPanel?.itemId === item.id
+  const metrics = otherMetrics(item)
   return (
     <Box
       direction="column"
@@ -798,11 +871,12 @@ function ItemCard({ item }: { item: FeedItemView }) {
           </Text>
           {item.isHot ? <Badge tone="accent">热</Badge> : null}
         </Row>
-        {item.metricLabel ? (
-          <Text muted size="xs">
-            {item.metricLabel}
-          </Text>
-        ) : null}
+        <Row gap="xs" align="center">
+          {metrics ? <Text muted size="xs">{metrics}</Text> : null}
+          {item.replyLabel ? (
+            <Link onPress={() => isReplyOpen ? closeReplies() : void loadReplies(item)}>{item.replyLabel}</Link>
+          ) : null}
+        </Row>
       </Row>
       {item.titleOriginal ? (
         <Text muted truncate>
@@ -851,6 +925,7 @@ function ItemCard({ item }: { item: FeedItemView }) {
         </Text>
       </Row>
       {isCurrent && current ? <SummaryBlock item={item} state={current} /> : null}
+      {isReplyOpen && replyPanel ? <ReplyBlock item={item} state={replyPanel} /> : null}
     </Box>
   )
 }

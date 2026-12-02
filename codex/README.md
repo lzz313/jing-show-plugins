@@ -61,7 +61,7 @@ Remove the marketplace with `codex plugin marketplace remove jing-show-plugins`.
 | `get_feed` | compact latest / hot / rising items, counts, `nextCursor` |
 | `get_item` | one item with body and Chinese translation (clipped) |
 | `get_items` | up to 100 compact items, plus missing and removed ids |
-| `get_context` | original text and discussion, budgeted to 12000 chars by default |
+| `get_context` | original text and discussion, up to 12000 chars by default. Pass `part: "replies"` for live HN, V2EX or LINUX DO replies |
 | `get_meta` | snapshot version, update time, source health |
 | `get_daily_digest` | daily digest for a Beijing date, or the latest |
 

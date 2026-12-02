@@ -1,5 +1,5 @@
 // The panel <-> worker contract, declared once: src/panel.tsx and src/worker.ts both read it.
-import type { FeedItemView, FeedViewData, SourceSelection, ViewId } from './vendor/jing-client.mjs'
+import type { FeedItemView, FeedViewData, ReplyData, SourceSelection, ViewId } from './vendor/jing-client.mjs'
 
 export interface SummaryModel {
   id: string
@@ -40,6 +40,10 @@ declare module 'orca' {
         cursor?: string
       }
       output: FeedViewData
+    }
+    'replies.get': {
+      input: { id: string }
+      output: ReplyData
     }
     /** The local router's models and each one's reasoning levels. */
     'models.list': {

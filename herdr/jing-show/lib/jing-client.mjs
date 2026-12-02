@@ -13,6 +13,30 @@ export const USER_AGENT = `jing-show-agent-panel/${CLIENT_VERSION}`
 /** Query shapes that the R2 snapshot already pre-serializes. */
 const FEED_LIMIT = { latest: 30, hot: 30, rising: 50 }
 const DEFAULT_TIMEOUT_MS = 10_000
+const REPLY_METRICS = Object.freeze({
+  v2ex: { key: 'replies', unit: '回复' },
+  linuxdo: { key: 'posts', unit: '帖' },
+  hn: { key: 'comments', unit: '评论' },
+})
+
+export function supportsReplies(source) {
+  return typeof source === 'string' && Object.prototype.hasOwnProperty.call(REPLY_METRICS, source)
+}
+
+function replyCountLabel(item) {
+  if (!supportsReplies(item?.source)) return ''
+  const { key, unit } = REPLY_METRICS[item.source]
+  const count = finiteNumber(item.metrics?.[key])
+  return count === undefined ? '' : `${formatCompactNumber(count)} ${unit}`
+}
+
+/** The reply count has its own control, while the other metrics remain text. */
+export function otherMetrics(item) {
+  const label = item.metricLabel || ''
+  return item.replyLabel
+    ? label.split(' · ').filter((value) => value !== item.replyLabel).join(' · ')
+    : label
+}
 
 export const VIEWS = [
   { id: 'latest', label: '最新' },
@@ -271,6 +295,11 @@ async function requestFeed(fetchImpl, { view, source, limit, cursor, timeoutMs, 
   url.searchParams.set('limit', String(limit))
   if (cursor) url.searchParams.set('cursor', cursor)
 
+  return requestJson(fetchImpl, url, { timeoutMs, signal, label: 'feed' })
+}
+
+async function requestJson(fetchImpl, url, { timeoutMs, signal, label, cache }) {
+
   const timeout = Number.isFinite(timeoutMs) && timeoutMs > 0 ? timeoutMs : DEFAULT_TIMEOUT_MS
   const controller = typeof AbortController === 'function' ? new AbortController() : null
   let timer = null
@@ -283,15 +312,72 @@ async function requestFeed(fetchImpl, { view, source, limit, cursor, timeoutMs, 
     const response = await fetchImpl(url.toString(), {
       method: 'GET',
       headers: { accept: 'application/json', 'user-agent': USER_AGENT },
+      ...(cache ? { cache } : {}),
       ...(combined ? { signal: combined } : {}),
     })
     if (!response || !response.ok) {
-      throw new Error(`feed ${response?.status ?? 'network'}`)
+      const error = new Error(`${label} ${response?.status ?? 'network'}`)
+      if (label === 'replies' && response?.status === 429) {
+        error.message = '今天的原文读取额度用完了'
+      }
+      throw error
     }
     return await response.json()
   } finally {
     if (timer !== null) clearTimeout(timer)
   }
+}
+
+/** Fetch the current replies without retaining a response between opens. */
+export async function fetchReplies(id, options = {}) {
+  const url = new URL(`/api/context/${encodeURIComponent(id)}?part=replies`, ORIGIN)
+  const context = await requestJson(options.fetchImpl ?? globalThis.fetch, url, {
+    ...options,
+    label: 'replies',
+    cache: 'no-store',
+  })
+  return toReplyView(context)
+}
+
+/** Interprets the reply JSON parts already used by the context endpoint. */
+export function toReplyView(context) {
+  if (!Array.isArray(context?.parts)) throw new Error('Invalid reply context')
+  const replies = []
+  let truncated = false
+  for (const part of context.parts) {
+    if (part?.kind !== 'json') continue
+    const data = JSON.parse(part.content)
+    const rows = data?.replies ?? data?.posts ?? data?.comments
+    if (!Array.isArray(rows)) throw new Error('Invalid reply data')
+    truncated ||= Boolean(part.truncated)
+    for (const row of rows) {
+      if (typeof row?.content !== 'string' || !row.content.trim()) continue
+      replies.push({
+        author: typeof row.author === 'string' && row.author.trim() ? row.author : '匿名',
+        text: row.content,
+        createdAt: typeof row.created === 'string' ? Date.parse(row.created) || 0 : finiteNumber(row.created) ?? 0,
+        depth: Math.max(0, Math.min(3, Math.trunc(finiteNumber(row.depth) ?? 0))),
+        floor: finiteNumber(row.postNumber) ?? 0,
+        replyTo: finiteNumber(row.replyTo) ?? 0,
+      })
+    }
+  }
+  return { replies, truncated }
+}
+
+export function formatReplyMeta(reply) {
+  return [
+    reply.author,
+    reply.floor > 0 ? `#${reply.floor}` : '',
+    reply.replyTo > 0 ? `回复 #${reply.replyTo}` : '',
+    reply.createdAt > 0 ? formatDateTime(reply.createdAt) : '',
+  ].filter(Boolean).join(' · ')
+}
+
+export function replyLoadError(error) {
+  return error instanceof Error && error.message.includes('今天的原文读取额度用完了')
+    ? '今天的原文读取额度用完了'
+    : '暂时无法读取回复'
 }
 
 /**
@@ -401,6 +487,7 @@ export function toItemView(item, now = Date.now()) {
     publishedAt,
     timeLabel: formatRelativeTime(publishedAt, now),
     metricLabel: formatMetric(item),
+    replyLabel: replyCountLabel(item),
     isHot: Boolean(item?.isHot),
     hotScore: finiteNumber(item?.hotScore) ?? 0,
   }
