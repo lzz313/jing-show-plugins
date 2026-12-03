@@ -25,6 +25,8 @@ function makeChain() {
       if (prop === 'id') return (value) => { element.id = value; return proxy }
       if (prop === 'h') return (value) => { element.height = value; return proxy }
       if (prop === 'overflow_y_scrollbar') return () => { element.scrolls = true; return proxy }
+      if (prop === 'on_size_change') return (fn) => { element.resize = fn; return proxy }
+      if (prop === 'on_scroll_wheel') return (fn) => { element.wheel = fn; return proxy }
       if (prop === 'child') return (child) => {
         element.children.push(elements.get(child) ?? child)
         return proxy
@@ -68,6 +70,9 @@ const VIRTUAL_MODULES = {
         const id = nextScrollId++;
         return {
           id,
+          offset() { return { y: this.offsetY ?? 0 }; },
+          viewport_size() { return { height: 200 }; },
+          content_size() { return { height: this.contentHeight ?? 200 }; },
           scroll_to_item(index) {
             globalThis.__HERDR_TEST__.hostState.scrollCalls.push({ id, index });
           },
@@ -87,6 +92,7 @@ const VIRTUAL_MODULES = {
     export const notify = (msg) => globalThis.__HERDR_TEST__.hostState.notifications.push(msg);
     export const readTextFile = async () => '';
     export const shared = (key) => globalThis.__HERDR_TEST__.hostState.shared.get(key);
+    export const settings = () => ({ zoom: 1 });
     export const setShared = (key, value) => {
       globalThis.__HERDR_TEST__.hostState.shared.set(key, value);
       return null;
@@ -311,6 +317,8 @@ it('shows the upgrade button only after detecting a new release and installs on 
 it('loads the selected reply count on demand again after closing', async () => {
   const mod = new JingShow()
   const cx = makeCx()
+  hostState.checking = true
+  mod.init({}, cx)
   const item = { id: 'hn:10', replyLabel: '2 评论' }
   let calls = 0
   globalThis.fetch = async (url, init) => {
@@ -330,19 +338,19 @@ it('loads the selected reply count on demand again after closing', async () => {
   assert.equal(mod.replyPanel.data.replies[0].text, 'reply 2')
 })
 
-it('keeps replies below the card without resizing the reply area when they load', async () => {
+it('scrolls replies in place without moving or paging the feed', async () => {
   const mod = new JingShow()
   const cx = makeCx()
   hostState.checking = true
   mod.init({}, cx)
   mod.items = [
     makeItem('first', 'v2ex'),
-    makeItem('discussion', 'v2ex', { replyLabel: '25 回复' }),
+    makeItem('discussion', 'v2ex', { replyLabel: '45 回复' }),
     makeItem('following', 'v2ex'),
   ]
   globalThis.fetch = async () => makeResponse({ parts: [{
     kind: 'json',
-    content: JSON.stringify({ replies: Array.from({ length: 25 }, () => ({ content: 'A reply' })) }),
+    content: JSON.stringify({ replies: Array.from({ length: 45 }, () => ({ content: 'A reply' })) }),
   }] })
 
   const listId = 'jing-list-latest'
@@ -351,11 +359,12 @@ it('keeps replies below the card without resizing the reply area when they load'
     hostState.clicks.clear()
     return elements.get(mod.render(cx)).children.find((element) => element.id === listId)
   }
-  const replyList = (list) => {
+  const replyViewport = (list) => {
     const card = list.children.find((element) => element.id === 'jing-item-discussion')
     const block = card.children.find((element) => element.id === 'jing-reply-block-discussion')
-    return block?.children.find((element) => element.id === 'jing-reply-list-discussion')
+    return block?.children.find((element) => element.id === 'jing-reply-scroll-discussion')
   }
+  const replyList = (list) => replyViewport(list)?.children[0]
   renderFeed()
   const feedScroll = hostState.scrollViews.get(listId)
   assert.ok(feedScroll)
@@ -365,21 +374,49 @@ it('keeps replies below the card without resizing the reply area when they load'
   assert.ok(loading.scrolls && loading.height > 0)
   assert.ok(hostState.clicks.has('jing-reply-close'))
   assert.equal(hostState.scrollViews.get(listId), feedScroll)
+  const replyScroll = hostState.scrollViews.get('jing-reply-list-discussion')
+  assert.ok(replyScroll && replyScroll !== feedScroll)
+  assert.deepEqual(hostState.scrollCalls, [{ id: replyScroll.id, index: 0 }])
+  hostState.scrollCalls.length = 0
 
   await cx.flush()
-  assert.equal(replyList(renderFeed()).height, loading.height)
-  hostState.clicks.get('jing-reply-more')({}, cx)
+  const loadedFeed = renderFeed()
+  const loaded = replyList(loadedFeed)
+  assert.equal(loaded.height, loading.height)
+  for (const reply of loaded.children.slice(0, 20)) reply.resize({ height: 32 })
+  replyScroll.offsetY = 120
+  replyScroll.contentHeight = 832
+  mod.key({ key: 'j', key_char: 'J', modifiers: { shift: true } }, cx)
+  mod.key({ key: 'k', modifiers: { shift: true } }, cx)
+  assert.deepEqual(hostState.scrollCalls, [
+    { id: replyScroll.id, index: 8 },
+    { id: replyScroll.id, index: 2 },
+  ])
+
+  let wheelStopped = false
+  replyViewport(loadedFeed).wheel({}, { stop_propagation: () => { wheelStopped = true } })
+  assert.equal(wheelStopped, true)
+
+  replyScroll.offsetY = 632
+  mod.key({ key: 'j', modifiers: { shift: true } }, cx)
   assert.equal(mod.replyPanel.visible, 40)
+  assert.deepEqual(hostState.scrollCalls.at(-1), { id: replyScroll.id, index: 20 })
+  hostState.scrollCalls.length = 0
+  renderFeed()
+  hostState.clicks.get('jing-reply-more')({}, cx)
+  assert.equal(mod.replyPanel.visible, 60)
   const feed = renderFeed()
   assert.equal(replyList(feed).height, loading.height)
   assert.deepEqual(feed.children.map(({ id }) => id), ['jing-item-first', 'jing-item-discussion', 'jing-item-following'])
   assert.deepEqual(hostState.scrollCalls, [])
   assert.equal(mod.selected, 0)
 
-  mod.key({ key: 'down' }, cx)
+  mod.key({ key: 'j' }, cx)
   assert.equal(mod.selected, 1)
   mod.key({ key: 'escape' }, cx)
   assert.equal(mod.replyPanel, null)
+  mod.key({ key: 'j', modifiers: { shift: true } }, cx)
+  assert.equal(mod.selected, 1)
   assert.equal(replyList(renderFeed()), undefined)
   assert.equal(hostState.scrollViews.get(listId), feedScroll)
   assert.deepEqual(hostState.scrollCalls, [{ id: feedScroll.id, index: 1 }])

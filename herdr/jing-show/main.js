@@ -11,6 +11,7 @@ import {
   nextCommand,
   notify,
   readTextFile,
+  settings,
   setShared,
   shared,
   theme,
@@ -41,6 +42,9 @@ const SIZE_KEY = "jing-show.size";
 const EXTENT_KEY = "jing-show.extent";
 const REFRESH_MS = 5 * 60_000;
 const UPGRADE_CHECK_MS = 60 * 60_000;
+const REPLY_PAGE_SIZE = 20;
+const REPLY_ROW_GAP = 8;
+const REPLY_LIST_PADDING = 4;
 
 // The pane is also read on 1x displays (a 24" 1080p panel), where CJK at the
 // shipped 12.5 px reads small and muddy. Size the whole pane one step up;
@@ -537,6 +541,7 @@ export default class JingShow extends View {
     this.summary = null;
     this.summaryReq = 0;
     this.replyPanel = null;
+    this.replyRequest = 0;
     this.upgrade = null;
     this.upgradeRequest = null;
     this.hasUpgrade = false;
@@ -571,6 +576,7 @@ export default class JingShow extends View {
     );
     this.modelScroll = ScrollHandle.new();
     this.levelScroll = ScrollHandle.new();
+    this.replyScroll = ScrollHandle.new();
     this.scrollPreview = null;
 
     this.hydrate();
@@ -962,8 +968,7 @@ export default class JingShow extends View {
     this.loadMore(cx, { auto: true });
   }
 
-  // Wheel scrolling has no position to read: ScrollHandle only reveals items.
-  // Count the travel instead and fetch another page once it adds up.
+  // Count wheel travel on the feed itself to prefetch the next page.
   wheel(event, cx) {
     if (this.loading || this.loadingMore || !this.nextCursor) return;
     const lines = event.delta_lines?.y;
@@ -1679,8 +1684,16 @@ export default class JingShow extends View {
   }
 
   loadReplies(item, cx) {
-    const panel = { item, data: null, error: "", visible: 20 };
+    const panel = {
+      item,
+      request: ++this.replyRequest,
+      data: null,
+      error: "",
+      visible: REPLY_PAGE_SIZE,
+      rowHeights: [],
+    };
     this.replyPanel = panel;
+    this.replyScroll.scroll_to_item(0);
     cx.notify();
     cx.spawn(async (cx) => {
       try {
@@ -1690,6 +1703,48 @@ export default class JingShow extends View {
       }
       if (this.replyPanel === panel) cx.notify();
     });
+  }
+
+  scrollReplies(direction, cx) {
+    const panel = this.replyPanel;
+    if (!panel?.data?.replies.length) return;
+    const scroll = this.replyScroll;
+    const offset = scroll.offset().y;
+    const viewportHeight = scroll.viewport_size().height;
+    if (viewportHeight <= 0) return;
+    const bottom = offset + viewportHeight;
+    const total = panel.data.replies.length;
+    const count = Math.min(panel.visible, total);
+    if (direction < 0 && offset < 1) return;
+    if (direction > 0 && bottom >= scroll.content_size().height - 1) {
+      if (count < total) {
+        panel.visible += REPLY_PAGE_SIZE;
+        scroll.scroll_to_item(count);
+        cx.notify();
+      }
+      return;
+    }
+
+    // Reveal the next reply clipped by the viewport, even after wheel scrolling.
+    const zoom = Number(settings().zoom) || 1;
+    let top = REPLY_LIST_PADDING;
+    let target = direction < 0 ? 0 : count;
+    for (let index = 0; index < count; index++) {
+      const height = panel.rowHeights[index];
+      if (!height) return;
+      const end = top + height / zoom;
+      if (direction < 0) {
+        if (top >= offset - 1) break;
+        target = index;
+      } else if (end > bottom + 1) {
+        target = index;
+        break;
+      }
+      top = end + REPLY_ROW_GAP;
+    }
+    const hasFooter = count < total || panel.data.truncated;
+    scroll.scroll_to_item(Math.min(target, hasFooter ? count : count - 1));
+    cx.notify();
   }
 
   key(event, cx) {
@@ -1747,7 +1802,11 @@ export default class JingShow extends View {
       return;
     }
 
-    if (key === "down" || char === "j") this.move(1, cx);
+    const replyKey = shift ? char.toLowerCase() : "";
+    if (replyKey === "j" || replyKey === "k") {
+      if (!this.replyPanel) return;
+      this.scrollReplies(replyKey === "j" ? 1 : -1, cx);
+    } else if (key === "down" || char === "j") this.move(1, cx);
     else if (key === "up" || char === "k") this.move(-1, cx);
     else if (char === "1" || char === "2" || char === "3") {
       this.setView(VIEWS[Number(char) - 1].id, cx);
@@ -1892,19 +1951,21 @@ export default class JingShow extends View {
       });
     // Reserve the same space from the loading frame through later reply pages.
     const body = v_flex().id(`jing-reply-list-${panel.item.id}`)
-      .h(200).flex_none().pr(8).py(4).gap(8).overflow_y_scrollbar()
+      .h(200).flex_none().pr(8).py(REPLY_LIST_PADDING).gap(REPLY_ROW_GAP)
+      .overflow_y_scrollbar().track_scroll(this.replyScroll)
       .when(Boolean(panel.error), (el) => el.child(text(panel.error, t.ansi1))
         .child(action("jing-reply-retry", "重试", (cx) => this.loadReplies(panel.item, cx))))
       .when(!panel.error && !panel.data, (el) => el.child(text("正在读取回复…")))
       .when(Boolean(panel.data), (el) => el
         .when(panel.data.replies.length === 0, (list) => list.child(text("暂无回复")))
-        .children(panel.data.replies.slice(0, panel.visible).map((reply) =>
-          v_flex().flex_none().pl(reply.depth * 8)
+        .children(panel.data.replies.slice(0, panel.visible).map((reply, index) =>
+          v_flex().id(`jing-reply-${panel.request}-${index}`).flex_none().pl(reply.depth * 8)
+            .on_size_change(({ height }) => { panel.rowHeights[index] = height; })
             .child(text(formatReplyMeta(reply), t.dim))
             .child(text(reply.text, t.foreground))
         ))
         .when(panel.visible < panel.data.replies.length, (list) => list.child(action("jing-reply-more", "查看更多", (cx) => {
-          panel.visible += 20;
+          panel.visible += REPLY_PAGE_SIZE;
           cx.notify();
         })))
         .when(panel.data.truncated, (list) => list.child(text("仅显示部分回复，完整内容可在原帖查看。"))));
@@ -1914,7 +1975,10 @@ export default class JingShow extends View {
       .child(h_flex().items_center().gap(8)
         .child(text("原帖回复", t.foreground).flex_1().font_semibold())
         .child(action("jing-reply-close", "关闭回复", (cx) => this.toggleReplies(panel.item, cx))))
-      .child(body);
+      .child(v_flex().id(`jing-reply-scroll-${panel.item.id}`)
+        // Let the native scroll area handle the wheel before blocking the feed.
+        .on_scroll_wheel((_event, cx) => cx.stop_propagation())
+        .child(body));
   }
 
   row(item, index, t) {
@@ -2423,7 +2487,7 @@ export default class JingShow extends View {
                 .text_size(fs(9.5))
                 .text_color(t.dim)
                 .child(
-                  this.replyPanel ? "Esc 收起回复 · j/k 移动" : this.summary
+                  this.replyPanel ? "Shift+J/K 滚动回复 · Esc 收起" : this.summary
                     ? "Esc 收起 · j/k · m 模型 · Shift+S 再总结"
                     : "j/k · 1/2/3 · s 来源 · m 模型 · r · Enter · Shift+S 总结",
                 ),

@@ -1,6 +1,6 @@
 {
   "name": "jing-show-plugins",
-  "version": "0.5.4",
+  "version": "0.5.5",
   "private": true,
   "description": "jing.show plugins for Orca, Herdr, Paseo, Codex and T3 Code",
   "scripts": {
