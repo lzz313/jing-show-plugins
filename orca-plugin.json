@@ -2,7 +2,7 @@
   "manifestVersion": 2,
   "id": "jing-show",
   "name": "jing.show",
-  "version": "0.5.3",
+  "version": "0.5.4",
   "description": "jing.show 资讯侧栏：最新、热点、上升，在条目下方用本地模型总结。",
   "engines": {
     "orca": ">=1.4.248"

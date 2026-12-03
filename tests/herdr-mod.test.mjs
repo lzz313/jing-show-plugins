@@ -15,24 +15,37 @@ const hostState = {
   exec: null,
 }
 
+const elements = new WeakMap()
+
 function makeChain() {
-  let id
+  const element = { children: [] }
   const proxy = new Proxy(() => proxy, {
     get(_target, prop) {
       if (prop === 'then') return undefined
-      if (prop === 'id') return (value) => { id = value; return proxy }
+      if (prop === 'id') return (value) => { element.id = value; return proxy }
+      if (prop === 'h') return (value) => { element.height = value; return proxy }
+      if (prop === 'overflow_y_scrollbar') return () => { element.scrolls = true; return proxy }
+      if (prop === 'child') return (child) => {
+        element.children.push(elements.get(child) ?? child)
+        return proxy
+      }
+      if (prop === 'children') return (children) => {
+        element.children.push(...children.map((child) => elements.get(child) ?? child))
+        return proxy
+      }
       if (prop === 'when') return (condition, fn) => condition ? fn(proxy) : proxy
       if (prop === 'track_scroll') return (handle) => {
-        hostState.scrollViews.set(id, handle)
+        hostState.scrollViews.set(element.id, handle)
         return proxy
       }
       if (prop === 'on_click') return (fn) => {
-        if (id) hostState.clicks.set(id, fn)
+        if (element.id) hostState.clicks.set(element.id, fn)
         return proxy
       }
       return () => proxy
     },
   })
+  elements.set(proxy, element)
   return proxy
 }
 
@@ -317,7 +330,7 @@ it('loads the selected reply count on demand again after closing', async () => {
   assert.equal(mod.replyPanel.data.replies[0].text, 'reply 2')
 })
 
-it('keeps the feed scroll position and selection when reading replies', async () => {
+it('keeps replies below the card without resizing the reply area when they load', async () => {
   const mod = new JingShow()
   const cx = makeCx()
   hostState.checking = true
@@ -325,35 +338,51 @@ it('keeps the feed scroll position and selection when reading replies', async ()
   mod.items = [
     makeItem('first', 'v2ex'),
     makeItem('discussion', 'v2ex', { replyLabel: '25 回复' }),
+    makeItem('following', 'v2ex'),
   ]
   globalThis.fetch = async () => makeResponse({ parts: [{
     kind: 'json',
     content: JSON.stringify({ replies: Array.from({ length: 25 }, () => ({ content: 'A reply' })) }),
   }] })
 
-  mod.render(cx)
-  const feedScroll = hostState.scrollViews.get('jing-list-latest')
+  const listId = 'jing-list-latest'
+  const renderFeed = () => {
+    hostState.scrollViews.clear()
+    hostState.clicks.clear()
+    return elements.get(mod.render(cx)).children.find((element) => element.id === listId)
+  }
+  const replyList = (list) => {
+    const card = list.children.find((element) => element.id === 'jing-item-discussion')
+    const block = card.children.find((element) => element.id === 'jing-reply-block-discussion')
+    return block?.children.find((element) => element.id === 'jing-reply-list-discussion')
+  }
+  renderFeed()
+  const feedScroll = hostState.scrollViews.get(listId)
   assert.ok(feedScroll)
   hostState.scrollCalls.length = 0
   hostState.clicks.get('jing-replies-discussion')({}, cx)
-  hostState.scrollViews.clear()
-  hostState.clicks.clear()
-  mod.render(cx)
+  const loading = replyList(renderFeed())
+  assert.ok(loading.scrolls && loading.height > 0)
   assert.ok(hostState.clicks.has('jing-reply-close'))
-  assert.equal(hostState.scrollViews.has('jing-list-latest'), false)
+  assert.equal(hostState.scrollViews.get(listId), feedScroll)
 
   await cx.flush()
-  mod.render(cx)
+  assert.equal(replyList(renderFeed()).height, loading.height)
   hostState.clicks.get('jing-reply-more')({}, cx)
   assert.equal(mod.replyPanel.visible, 40)
-  mod.key({ key: 'down' }, cx)
-  assert.equal(mod.selected, 0)
-  mod.key({ key: 'escape' }, cx)
-
-  mod.render(cx)
-  assert.equal(mod.replyPanel, null)
-  assert.equal(hostState.scrollViews.get('jing-list-latest'), feedScroll)
+  const feed = renderFeed()
+  assert.equal(replyList(feed).height, loading.height)
+  assert.deepEqual(feed.children.map(({ id }) => id), ['jing-item-first', 'jing-item-discussion', 'jing-item-following'])
   assert.deepEqual(hostState.scrollCalls, [])
+  assert.equal(mod.selected, 0)
+
+  mod.key({ key: 'down' }, cx)
+  assert.equal(mod.selected, 1)
+  mod.key({ key: 'escape' }, cx)
+  assert.equal(mod.replyPanel, null)
+  assert.equal(replyList(renderFeed()), undefined)
+  assert.equal(hostState.scrollViews.get(listId), feedScroll)
+  assert.deepEqual(hostState.scrollCalls, [{ id: feedScroll.id, index: 1 }])
 })
 
 describe('Herdr JingShow mod: auto-fill and tab preloading', () => {
