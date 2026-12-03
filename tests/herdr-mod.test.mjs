@@ -10,6 +10,7 @@ const hostState = {
   shared: new Map(),
   notifications: [],
   scrollCalls: [],
+  scrollViews: new Map(),
   clicks: new Map(),
   exec: null,
 }
@@ -21,6 +22,10 @@ function makeChain() {
       if (prop === 'then') return undefined
       if (prop === 'id') return (value) => { id = value; return proxy }
       if (prop === 'when') return (condition, fn) => condition ? fn(proxy) : proxy
+      if (prop === 'track_scroll') return (handle) => {
+        hostState.scrollViews.set(id, handle)
+        return proxy
+      }
       if (prop === 'on_click') return (fn) => {
         if (id) hostState.clicks.set(id, fn)
         return proxy
@@ -191,6 +196,7 @@ function makeCx() {
     notify() {
       notifies++
     },
+    stop_propagation() {},
     timer: {
       every(ms, fn) {
         timers.push({ ms, fn })
@@ -232,6 +238,7 @@ beforeEach(() => {
   hostState.shared.clear()
   hostState.notifications.length = 0
   hostState.scrollCalls.length = 0
+  hostState.scrollViews.clear()
   hostState.clicks.clear()
   hostState.exec = null
 })
@@ -307,6 +314,45 @@ it('loads the selected reply count on demand again after closing', async () => {
   mod.toggleReplies(item, cx)
   await cx.flush()
   assert.equal(mod.replyPanel.data.replies[0].text, 'reply 2')
+})
+
+it('keeps the feed scroll position and selection when reading replies', async () => {
+  const mod = new JingShow()
+  const cx = makeCx()
+  hostState.checking = true
+  mod.init({}, cx)
+  mod.items = [
+    makeItem('first', 'v2ex'),
+    makeItem('discussion', 'v2ex', { replyLabel: '25 回复' }),
+  ]
+  globalThis.fetch = async () => makeResponse({ parts: [{
+    kind: 'json',
+    content: JSON.stringify({ replies: Array.from({ length: 25 }, () => ({ content: 'A reply' })) }),
+  }] })
+
+  mod.render(cx)
+  const feedScroll = hostState.scrollViews.get('jing-list-latest')
+  assert.ok(feedScroll)
+  hostState.scrollCalls.length = 0
+  hostState.clicks.get('jing-replies-discussion')({}, cx)
+  hostState.scrollViews.clear()
+  hostState.clicks.clear()
+  mod.render(cx)
+  assert.ok(hostState.clicks.has('jing-reply-close'))
+  assert.equal(hostState.scrollViews.has('jing-list-latest'), false)
+
+  await cx.flush()
+  mod.render(cx)
+  hostState.clicks.get('jing-reply-more')({}, cx)
+  assert.equal(mod.replyPanel.visible, 40)
+  mod.key({ key: 'down' }, cx)
+  assert.equal(mod.selected, 0)
+  mod.key({ key: 'escape' }, cx)
+
+  mod.render(cx)
+  assert.equal(mod.replyPanel, null)
+  assert.equal(hostState.scrollViews.get('jing-list-latest'), feedScroll)
+  assert.deepEqual(hostState.scrollCalls, [])
 })
 
 describe('Herdr JingShow mod: auto-fill and tab preloading', () => {

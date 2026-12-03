@@ -70,7 +70,7 @@ wordmark, the source select, the update time and a refresh button. The active
 view is a filled badge; the source select narrows the list. Each card has:
 
 - **打开** — open the original URL in the default browser.
-- The existing reply or comment count opens replies from V2EX, LINUX DO, or Hacker News in place.
+- The reply or comment count opens V2EX, LINUX DO, or Hacker News replies in a separate scrolling pane below the feed.
 - **总结** — summarize the item inline with the local model. The block appears
   under the card, headed by the model and level, and renders the answer as
   Markdown.

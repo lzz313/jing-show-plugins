@@ -160,26 +160,52 @@ test('picks a model and level and sends them with the next summary', async () =>
   await view.unmount()
 })
 
-test('opens replies from the existing count and fetches again after closing', async () => {
+test('opens and pages replies without changing the feed list', async () => {
   let reads = 0
+  const discussion = item({ replyLabel: '32 回复' })
   const host = mockHost({ requests: {
-    'feed.get': { ...feed, items: [item({ replyLabel: '32 回复' })] },
+    'feed.get': { ...feed, items: [discussion, item({ id: 'following', title: '下一条资讯' })] },
     'models.list': catalog,
-    'replies.get': () => ({
-      replies: [{ author: 'alice', text: `第 ${++reads} 次读取`, createdAt: 0, depth: 0, floor: 0, replyTo: 0 }],
-      truncated: false,
-    }),
+    'replies.get': () => {
+      const read = ++reads
+      return {
+        replies: Array.from({ length: 21 }, (_, index) => ({
+          author: 'alice',
+          text: `第 ${read} 次读取 · 回复 ${index + 1}`,
+          createdAt: 0,
+          depth: 0,
+          floor: 0,
+          replyTo: 0,
+        })),
+        truncated: false,
+      }
+    },
   } })
   const view = await mount(panel, { host })
   const count = () => view.findAll({ text: '32 回复' })[0]
+  const feedList = () => view.find({ testId: 'jing-feed-list' })
+  const replyList = () => view.find({ testId: `jing-replies-${discussion.id}` })
+  const initialFeed = feedList()
+  assert.ok(initialFeed)
   assert.ok(count())
   assert.equal(reads, 0)
+
   await view.press(count())
-  assert.ok(view.find({ text: '第 1 次读取' }))
+  assert.equal(replyList()?.props.scroll, 'y')
+  assert.ok(view.find({ text: '第 1 次读取 · 回复 1' }))
+  assert.equal(view.find({ text: '第 1 次读取 · 回复 21' }), null)
+  assert.deepEqual(feedList(), initialFeed)
+
+  await view.press(view.findAll({ text: '查看更多' })[0])
+  assert.ok(view.find({ text: '第 1 次读取 · 回复 21' }))
+  assert.deepEqual(feedList(), initialFeed)
+
   await view.press(view.findAll({ text: '关闭回复' })[0])
-  assert.equal(view.find({ text: '第 1 次读取' }), null)
+  assert.equal(replyList(), null)
+  assert.deepEqual(feedList(), initialFeed)
+
   await view.press(count())
-  assert.ok(view.find({ text: '第 2 次读取' }))
+  assert.ok(view.find({ text: '第 2 次读取 · 回复 1' }))
   assert.deepEqual(view.errors, [])
   await view.unmount()
 })

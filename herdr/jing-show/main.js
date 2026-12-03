@@ -1748,29 +1748,30 @@ export default class JingShow extends View {
       return;
     }
 
-    if (key === "down" || char === "j") this.move(1, cx);
-    else if (key === "up" || char === "k") this.move(-1, cx);
-    else if (char === "1" || char === "2" || char === "3") {
+    if (char === "1" || char === "2" || char === "3") {
       this.setView(VIEWS[Number(char) - 1].id, cx);
-    } else if (char === "S" || (shift && char === "s")) this.summarize(cx);
-    else if (char === "s") this.toggleSources(cx);
+    } else if (char === "s" && !shift) this.toggleSources(cx);
     else if (char === "m") this.toggleModels(cx);
-    else if (char === "d") this.toggleReplies(this.selectedItem(), cx);
-    else if (char === "n") this.loadMore(cx);
+    else if (char === "d") this.toggleReplies(this.replyPanel?.item ?? this.selectedItem(), cx);
     else if (char === "r") {
       this.error = null;
       this.fetch(cx, { quiet: false, force: true });
       cx.notify();
-    } else if (key === "enter") this.openSelected(cx);
-    else if (char === "o") this.openSite(cx);
-    else if (char === "y") this.copySelected(cx);
+    } else if (char === "o") this.openSite(cx);
     else if (char === "?") {
       this.showHelp = !this.showHelp;
       cx.notify();
     } else if (key === "escape" && this.replyPanel) {
-      this.replyPanel = null;
-      cx.notify();
-    } else if (key === "escape" && this.summary) {
+      this.toggleReplies(this.replyPanel.item, cx);
+    } else if (this.replyPanel) {
+      return;
+    } else if (key === "down" || char === "j") this.move(1, cx);
+    else if (key === "up" || char === "k") this.move(-1, cx);
+    else if (char === "S" || (shift && char === "s")) this.summarize(cx);
+    else if (char === "n") this.loadMore(cx);
+    else if (key === "enter") this.openSelected(cx);
+    else if (char === "y") this.copySelected(cx);
+    else if (key === "escape" && this.summary) {
       this.closeSummary(cx);
     } else if (key === "escape" && this.showHelp) {
       this.showHelp = false;
@@ -1885,27 +1886,34 @@ export default class JingShow extends View {
     return `更新于 ${formatClock(this.lastUpdated)} · ${count}`;
   }
 
-  replyBlock(panel, t) {
+  replyView(panel, t) {
     const text = (value, tone = t.muted) => div().text_size(fs(11)).text_color(tone).child(value);
-    const action = (label, run) => text(label, t.accent).cursor_pointer().on_click((_event, cx) => {
-      cx.stop_propagation();
-      run(cx);
-    });
-    return v_flex().gap(6).pt(6).border_t(1).border_color(t.border)
-      .child(h_flex().gap(8).child(text("原帖回复")).child(action("关闭回复", (cx) => this.toggleReplies(panel.item, cx))))
+    const action = (id, label, run) => text(label, t.accent).id(id).flex_none()
+      .cursor_pointer().on_click((_event, cx) => run(cx));
+    const body = v_flex().id(`jing-reply-list-${panel.item.id}`)
+      .flex_1().min_h(0).px(10).py(8).gap(8).overflow_y_scrollbar()
       .when(Boolean(panel.error), (el) => el.child(text(panel.error, t.ansi1))
-        .child(action("重试", (cx) => this.loadReplies(panel.item, cx))))
+        .child(action("jing-reply-retry", "重试", (cx) => this.loadReplies(panel.item, cx))))
       .when(!panel.error && !panel.data, (el) => el.child(text("正在读取回复…")))
       .when(Boolean(panel.data), (el) => el
         .when(panel.data.replies.length === 0, (list) => list.child(text("暂无回复")))
         .children(panel.data.replies.slice(0, panel.visible).map((reply) =>
-          v_flex().pl(reply.depth * 8).child(text(formatReplyMeta(reply), t.dim)).child(text(reply.text, t.foreground))
+          v_flex().flex_none().pl(reply.depth * 8)
+            .child(text(formatReplyMeta(reply), t.dim))
+            .child(text(reply.text, t.foreground))
         ))
-        .when(panel.visible < panel.data.replies.length, (list) => list.child(action("查看更多", (cx) => {
+        .when(panel.visible < panel.data.replies.length, (list) => list.child(action("jing-reply-more", "查看更多", (cx) => {
           panel.visible += 20;
           cx.notify();
         })))
         .when(panel.data.truncated, (list) => list.child(text("仅显示部分回复，完整内容可在原帖查看。"))));
+    return v_flex().flex_1().min_h(0)
+      .child(v_flex().flex_none().px(10).py(6).gap(4).border_b(1).border_color(t.border)
+        .child(h_flex().items_center().gap(8)
+          .child(text("原帖回复", t.foreground).flex_1().font_semibold())
+          .child(action("jing-reply-close", "关闭回复", (cx) => this.toggleReplies(panel.item, cx))))
+        .child(text(panel.item.title).truncate()))
+      .child(body);
   }
 
   row(item, index, t) {
@@ -2001,8 +2009,7 @@ export default class JingShow extends View {
       // The summary grows inside the selected row, right under its content.
       .when(this.summary?.itemId === item.id, (el) =>
         el.child(this.summaryBlock(item, t)),
-      )
-      .when(this.replyPanel?.item.id === item.id, (el) => el.child(this.replyBlock(this.replyPanel, t)));
+      );
   }
 
   modelPicker(t) {
@@ -2198,7 +2205,7 @@ export default class JingShow extends View {
       this.scrollPreview = null;
     }
 
-    if (this.items.length) {
+    if (!this.replyPanel && this.items.length) {
       if (this.scrollOnLoad) {
         this.activeScroll().scroll_to_item(this.selected);
         this.scrollOnLoad = false;
@@ -2359,7 +2366,9 @@ export default class JingShow extends View {
         ),
       );
 
-    const list = v_flex()
+    // Keep the feed's ScrollHandle detached while reading replies. Herdr
+    // preserves its offset until the same feed list is mounted again.
+    const list = this.replyPanel ? this.replyView(this.replyPanel, t) : v_flex()
       .id(`jing-list-${this.view}`)
       .flex_1()
       .min_h(0)
@@ -2412,7 +2421,7 @@ export default class JingShow extends View {
                 .text_size(fs(9.5))
                 .text_color(t.dim)
                 .child(
-                  this.summary
+                  this.replyPanel ? "Esc 返回列表" : this.summary
                     ? "Esc 收起 · j/k · m 模型 · Shift+S 再总结"
                     : "j/k · 1/2/3 · s 来源 · m 模型 · r · Enter · Shift+S 总结",
                 ),

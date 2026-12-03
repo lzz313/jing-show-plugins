@@ -107,7 +107,7 @@ const summarySeq = atom(0)
 let summaryController: AbortController | null = null
 
 interface ReplyPanelState {
-  itemId: string
+  item: FeedItemView
   data: ReplyData | null
   error: string
   visible: number
@@ -671,10 +671,10 @@ function closeReplies(): void {
 }
 
 async function loadReplies(item: FeedItemView): Promise<void> {
-  closeReplies()
+  replyController?.abort()
   const controller = new AbortController()
   replyController = controller
-  const state = { itemId: item.id, data: null, error: '', visible: 20 }
+  const state: ReplyPanelState = { item, data: null, error: '', visible: 20 }
   set(replies, state)
   try {
     const data = await plugin.request('replies.get', { id: item.id }, { signal: controller.signal })
@@ -817,33 +817,49 @@ function SummaryBlock({
   )
 }
 
-function ReplyBlock({ item, state }: { item: FeedItemView; state: ReplyPanelState }) {
+function ReplyPane({ state }: { state: ReplyPanelState }) {
   return (
-    <Box direction="column" gap="xs" padding="sm" border radius="sm" background="muted">
+    <Box
+      direction="column"
+      height="50%"
+      shrink={false}
+      gap="xs"
+      padding="sm"
+      border
+      radius="md"
+      background="card"
+    >
       <Row justify="between" align="center">
-        <Text size="xs" weight="semibold">原帖回复</Text>
-        <Button size="xs" variant="ghost" onPress={closeReplies}>关闭回复</Button>
+        <Box grow minWidth={0}>
+          <Text size="xs" weight="semibold">原帖回复</Text>
+          <Text size="xs" muted truncate>{state.item.title}</Text>
+        </Box>
+        <Box shrink={false}>
+          <Button size="xs" variant="ghost" onPress={closeReplies}>关闭回复</Button>
+        </Box>
       </Row>
-      {state.error ? (
-        <Stack gap="xs">
-          <Text tone="danger" size="sm">{state.error}</Text>
-          <Link onPress={() => void loadReplies(item)}>重试</Link>
-        </Stack>
-      ) : !state.data ? <Text muted size="sm">正在读取回复…</Text> : (
-        <Stack gap="sm">
-          {state.data.replies.length === 0 ? <Text muted size="sm">暂无回复</Text> : null}
-          {state.data.replies.slice(0, state.visible).map((reply, index) => (
-            <Box key={index} direction="column" gap="xs" padding={reply.depth ? 'xs' : undefined}>
-              <Text muted size="xs">{formatReplyMeta(reply)}</Text>
-              <Text size="sm">{reply.text}</Text>
-            </Box>
-          ))}
-          {state.visible < state.data.replies.length ? (
-            <Link onPress={() => set(replies, { ...state, visible: state.visible + 20 })}>查看更多</Link>
-          ) : null}
-          {state.data.truncated ? <Text muted size="xs">仅显示部分回复，完整内容可在原帖查看。</Text> : null}
-        </Stack>
-      )}
+      <Box key={`jing-replies-${state.item.id}`} grow minHeight={0} scroll="y" gap="sm">
+        {state.error ? (
+          <Stack gap="xs">
+            <Text tone="danger" size="sm">{state.error}</Text>
+            <Link onPress={() => void loadReplies(state.item)}>重试</Link>
+          </Stack>
+        ) : !state.data ? <Text muted size="sm">正在读取回复…</Text> : (
+          <>
+            {state.data.replies.length === 0 ? <Text muted size="sm">暂无回复</Text> : null}
+            {state.data.replies.slice(0, state.visible).map((reply, index) => (
+              <Box key={index} direction="column" gap="xs" padding={reply.depth ? 'xs' : undefined}>
+                <Text muted size="xs">{formatReplyMeta(reply)}</Text>
+                <Text size="sm">{reply.text}</Text>
+              </Box>
+            ))}
+            {state.visible < state.data.replies.length ? (
+              <Link onPress={() => set(replies, { ...state, visible: state.visible + 20 })}>查看更多</Link>
+            ) : null}
+            {state.data.truncated ? <Text muted size="xs">仅显示部分回复，完整内容可在原帖查看。</Text> : null}
+          </>
+        )}
+      </Box>
     </Box>
   )
 }
@@ -851,8 +867,6 @@ function ReplyBlock({ item, state }: { item: FeedItemView; state: ReplyPanelStat
 function ItemCard({ item }: { item: FeedItemView }) {
   const current = read(summary)
   const isCurrent = current?.itemId === item.id
-  const replyPanel = read(replies)
-  const isReplyOpen = replyPanel?.itemId === item.id
   const metrics = otherMetrics(item)
   return (
     <Box
@@ -874,7 +888,12 @@ function ItemCard({ item }: { item: FeedItemView }) {
         <Row gap="xs" align="center">
           {metrics ? <Text muted size="xs">{metrics}</Text> : null}
           {item.replyLabel ? (
-            <Link onPress={() => isReplyOpen ? closeReplies() : void loadReplies(item)}>{item.replyLabel}</Link>
+            <Link onPress={() => {
+              if (read(replies)?.item.id === item.id) closeReplies()
+              else void loadReplies(item)
+            }}>
+              {item.replyLabel}
+            </Link>
           ) : null}
         </Row>
       </Row>
@@ -925,7 +944,6 @@ function ItemCard({ item }: { item: FeedItemView }) {
         </Text>
       </Row>
       {isCurrent && current ? <SummaryBlock item={item} state={current} /> : null}
-      {isReplyOpen && replyPanel ? <ReplyBlock item={item} state={replyPanel} /> : null}
     </Box>
   )
 }
@@ -942,6 +960,7 @@ export default function Panel() {
   const currentCatalog = read(catalog)
   const currentCatalogError = read(catalogError)
   const currentChoice = resolvedChoice()
+  const replyPane = read(replies)
   const items = data?.items ?? []
 
   return (
@@ -1066,6 +1085,7 @@ export default function Panel() {
 
       {items.length > 0 ? (
         <Box
+          key="jing-feed-list"
           grow
           minHeight={0}
           scroll="y"
@@ -1081,6 +1101,8 @@ export default function Panel() {
           ))}
         </Box>
       ) : null}
+
+      {replyPane ? <ReplyPane key="jing-reply-pane" state={replyPane} /> : null}
 
       {read(pickerOpen) ? (
         <Box
