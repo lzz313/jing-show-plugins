@@ -1632,7 +1632,7 @@ export default class JingShow extends View {
         if (command === "check") {
           const current = data.current ? `v${data.current}` : "本地版";
           next = data.available
-            ? { text: `当前 ${current} · 可升级至 v${data.available.version}`, available: data.available }
+            ? { text: `当前 ${current}`, available: data.available }
             : { text: `当前 ${current} · 没有可用升级` };
         } else {
           next = { text: `已安装 v${data.version}。重新打开 jing.show 面板即可使用。` };
@@ -1654,19 +1654,18 @@ export default class JingShow extends View {
     const state = this.upgrade;
     const button = (id, label, onClick) => div().id(id).flex_none().px(6).py(2).cursor_pointer()
       .text_color(t.accent).hover((s) => s.bg(t.hover)).on_click((_e, cx) => onClick(cx)).child(label);
-    const status = h_flex().items_center().gap(6)
-      .child(div().flex_1().min_w(0).text_color(state.error ? t.ansi1 : t.muted).child(state.text))
+    return h_flex().id("jing-upgrade-panel").flex_none().items_center()
+      .px(10).py(6).gap(4).border_b(1).border_color(t.border).text_size(fs(10))
+      .child(div().id("jing-upgrade-status").flex_1().min_w(0).truncate()
+        .text_color(state.error ? t.ansi1 : t.muted).tooltip(state.text).child(state.text))
+      .when(!state.busy && Boolean(state.available), (row) => row.child(
+        button("jing-upgrade-install", `升级到 v${state.available.version}`,
+          (cx) => this.runUpgrade("install", [state.available.version, state.available.commit], cx)),
+      ))
       .when(!state.busy, (row) => row.child(button("jing-upgrade-close", "关闭", (cx) => {
         this.upgrade = null;
         cx.notify();
       })));
-    return v_flex().id("jing-upgrade-panel").flex_none().px(10).py(6).gap(4).border_b(1).border_color(t.border)
-      .text_size(fs(10))
-      .child(status)
-      .when(!state.busy && Boolean(state.available), (el) => el.child(h_flex().child(
-        button("jing-upgrade-install", `升级到 v${state.available.version}`,
-          (cx) => this.runUpgrade("install", [state.available.version, state.available.commit], cx)),
-      )));
   }
 
   toggleReplies(item, cx) {

@@ -282,7 +282,8 @@ it('shows the upgrade button only after detecting a new release and installs on 
   check({}, cx)
   await cx.flush()
   assert.deepEqual(calls, [checkCall, checkCall, checkCall])
-  assert.match(mod.upgrade.text, /v0\.5\.0.+v0\.6\.0/)
+  assert.equal(mod.upgrade.text, '当前 v0.5.0')
+  assert.deepEqual(mod.upgrade.available, available)
 
   mod.render(cx)
   hostState.clicks.get('jing-upgrade-install')({}, cx)
