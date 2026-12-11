@@ -15,7 +15,7 @@ mods/jing-show/
   version.txt          # packaged version
   mod.json             # place none, 360 px, focusable
   logo.png             # colorful jing.show mark: pane header, "all" source
-  logo-gray.png        # gray jing.show mark: tab-bar button
+  logo-gray.png        # gray jing.show mark (copied into jing-toggle)
   logos/               # one brand logo per source, copied from web/public/logos
   lib/jing-client.mjs  # synced from shared/
 ```
@@ -74,31 +74,56 @@ becomes a permanent column.
 ~/.local/bin/herdr-app do pane.split '{"direction":"right","mod":"jing-show"}'
 ```
 
-### Tab-bar toggle for jing.show
+### Tab-bar button for jing.show
 
 The jing-show-plugins repository's
-[`herdr/tabs-jing/`](https://github.com/lzz313/jing-show-plugins/tree/main/herdr/tabs-jing)
-is a copy of Herdr's bundled `tabs` mod with the jing.show button and the
-`Ctrl+Shift+J` toggle. It closes the pane for real (`pane.close`) and reopens
-it beside the pane it last sat next to, at the size it had. From a
-jing-show-plugins checkout:
+[`herdr/jing-toggle/`](https://github.com/lzz313/jing-show-plugins/tree/main/herdr/jing-toggle)
+is a small standalone block mod, not a copy of Herdr's `tabs` mod. It closes
+the pane for real (`pane.close`) and reopens it beside the pane it last sat
+next to, at the size it had. Mount it beside the stock tabs block: wrap the
+layout's `tabs` block in a 42 px row and add the toggle block as its sibling.
+From a jing-show-plugins checkout:
 
 ```sh
-cp -R herdr/tabs-jing ~/.config/herdr-app/mods/tabs-jing
-~/.local/bin/herdr-app check ~/.config/herdr-app/mods/tabs-jing
+cp -R herdr/jing-toggle ~/.config/herdr-app/mods/jing-toggle
+~/.local/bin/herdr-app check ~/.config/herdr-app/mods/jing-toggle
 ```
-
-Point the layout's `tabs` block at the clone (`"content": {"mod": "tabs-jing"}`)
-and add the hotkey to `~/.config/herdr-app/keys.json` under `"global"`:
 
 ```json
-"ctrl-shift-j": "tabs-jing.toggle-jing-show"
+{
+  "id": "tabbar",
+  "type": "row",
+  "size": { "px": 42 },
+  "children": [
+    {
+      "id": "tabs",
+      "type": "block",
+      "content": { "mod": "tabs" },
+      "size": { "weight": 1 },
+      "window_drag": true
+    },
+    {
+      "id": "jing-toggle",
+      "type": "block",
+      "content": { "mod": "jing-toggle" },
+      "size": { "px": 38 }
+    }
+  ]
+}
 ```
 
-Switch to another layout and back (or restart Herdr) to load it. The pane
-remembers the item, view and source in `jing-show.session`; the clone keeps
-the neighbour, side and size per tab in `jing-show.position`. See the folder's
-README for behavior, updates and uninstall.
+Add the hotkey to `~/.config/herdr-app/keys.json` under `"global"`:
+
+```json
+"ctrl-shift-j": "jing-toggle.toggle-jing-show"
+```
+
+Switch to another layout and back (or restart Herdr) to load it. The block
+stays mounted, so the hotkey can reopen a closed pane. The pane remembers the
+item, view and source in `jing-show.session`; the toggle keeps the neighbour,
+side and size per tab in `jing-show.position`. See the folder's README for
+behavior, updates and uninstall. The stock `tabs` mod stays untouched, so
+Herdr updates never require porting tab-bar code.
 
 ## Name and colorful mark in the pane header
 
@@ -122,9 +147,9 @@ const pic = p.mod === "jing-show" || p.title === "jing-show"
 ```
 
 `image()` keeps the PNG's colors; `svg()` would use it as a tint mask. The
-tab-bar button stays gray via `logo-gray.png`. An app update that replaces the
-shipped `pane` mod also replaces these patches, so re-apply them after such an
-update.
+optional tab-bar button uses the gray mark in `herdr/jing-toggle/`. An app
+update that replaces the shipped `pane` mod also replaces these patches, so
+re-apply them after such an update.
 
 ## Keys
 
@@ -151,7 +176,7 @@ top.
 
 `Ctrl+Shift+J` is app-level, not an in-pane key: it closes the jing.show pane
 in the current tab, or opens one, from anywhere in Herdr. It is handled by the
-optional `tabs-jing` clone described above, not by this mod. Opening restores
+optional `jing-toggle` block mod described above, not by this mod. Opening restores
 the list position (view, source, selected item), the pane's size and the
 neighbour and side it was split from; the state lives in Herdr's shared state
 (`~/.config/herdr-app/shared.json`), so it survives a Herdr restart.
@@ -205,7 +230,7 @@ Changing the view, the source or refreshing starts again from the first page.
 ~/.local/bin/herdr-app do jing-show.refresh       # fetch again
 ~/.local/bin/herdr-app do jing-show.upgrade       # check for an upgrade
 ~/.local/bin/herdr-app do jing-show.summarize     # summarize the selected item in place
-~/.local/bin/herdr-app do tabs-jing.toggle-jing-show  # close/open in this tab (tab-bar clone)
+~/.local/bin/herdr-app do jing-toggle.toggle-jing-show  # close/open in this tab (tab-bar button)
 ```
 
 ## Inline summary
@@ -252,6 +277,7 @@ feed snapshot, not the pane's reading session.
 ```sh
 node scripts/sync-plugin-shared.mjs   # from the repo root, after editing the client
 ~/.local/bin/herdr-app check herdr/jing-show
+~/.local/bin/herdr-app check herdr/jing-toggle
 ~/.local/bin/herdr-app shot /tmp/herdr-jing.png
 ~/.local/bin/herdr-app status          # shows mod load errors
 ```
