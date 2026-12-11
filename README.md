@@ -6,7 +6,8 @@ jing.show in the tools you already use:
   source filtering, inline local-model summaries and an agent fallback. The
   plugin is at the repository root (`orca-plugin.json`).
 - **Herdr** — a normal pane with the same feed and an inline `Shift+S` summary.
-  The mod is in [`herdr/jing-show/`](herdr/jing-show/).
+  The mod is in [`herdr/jing-show/`](herdr/jing-show/); the optional tab-bar
+  toggle is the ready-to-copy clone in [`herdr/tabs-jing/`](herdr/tabs-jing/).
 - **Paseo** — a workspace panel with the timeline, source filters, and links to
   original articles. See [`paseo/`](paseo/).
 - **Codex** — a read-only MCP server plus a `jing-news` skill. The plugin is in
@@ -106,8 +107,9 @@ Herdr. To uninstall, close the pane or tab and remove the mod folder:
 rm -rf ~/.config/herdr-app/mods/jing-show
 ```
 
-The optional tab-bar button and colorful pane-header logo are patches to the
-shipped Herdr mods, described in
+The optional tab-bar toggle is a ready-to-copy clone in
+[`herdr/tabs-jing/`](herdr/tabs-jing/); the colorful pane-header logo is a
+patch to the shipped `pane` mod. Both are described in
 [`herdr/jing-show/README.md`](herdr/jing-show/README.md). If you added them,
 clean those up too.
 
@@ -179,6 +181,7 @@ herdr/jing-show/       # Herdr mod
   main.js
   mod.json
   logos/
+herdr/tabs-jing/       # tabs clone with the jing.show close/open toggle
 codex/                 # Codex plugin: manifest, mcp.json, skill
 paseo/                 # Paseo plugin: manifest, workspace panel, and daemon RPC
 .agents/plugins/       # Codex marketplace manifest

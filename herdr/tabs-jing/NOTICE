@@ -1,0 +1,8 @@
+herdr/tabs-jing
+===============
+
+Derived from the `tabs` mod bundled with Herdr (dev.herdr.app), licensed
+under the Apache License, Version 2.0 (see LICENSE).
+
+Modified for jing.show: added the tab-bar button, the Ctrl+Shift+J toggle,
+and the close/reopen-with-place state.
