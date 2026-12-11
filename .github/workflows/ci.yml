@@ -18,7 +18,7 @@ jobs:
         run: npm run sync:check
       - name: Validate manifests
         run: |
-          node -e "for (const file of ['orca-plugin.json', 'codex/plugin.json', 'codex/mcp.json', 'paseo/paseo-plugin.json', '.agents/plugins/marketplace.json']) { JSON.parse(require('node:fs').readFileSync(file, 'utf8')); console.log('ok', file) }"
+          node -e "for (const file of ['orca-plugin.json', 'codex/plugin.json', 'codex/mcp.json', 'paseo/paseo-plugin.json', '.agents/plugins/marketplace.json', 'herdr/jing-show/mod.json', 'herdr/jing-toggle/mod.json']) { JSON.parse(require('node:fs').readFileSync(file, 'utf8')); console.log('ok', file) }"
       # Zero-dependency regression tests for shared/jing-client.mjs.
       - name: Test the shared client
         run: npm test
