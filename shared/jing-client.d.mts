@@ -20,6 +20,7 @@ export type SourceId =
   | 'hf-blog'
   | 'openai'
   | 'anthropic'
+  | 'security'
 
 export type ViewId = 'latest' | 'hot' | 'rising'
 export type SourceSelection = SourceId | 'all'

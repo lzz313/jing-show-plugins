@@ -61,6 +61,7 @@ export const SOURCE_ORDER = [
   'hf-blog',
   'openai',
   'anthropic',
+  'security',
 ]
 
 const SOURCE_META = {
@@ -99,6 +100,7 @@ const SOURCE_META = {
   'cloudflare': { name: 'Cloudflare Blog', shortName: 'Cloudflare', home: 'https://blog.cloudflare.com/', color: '#f48120' },
   'hf-blog': { name: 'Hugging Face Blog', shortName: 'HF Blog', home: 'https://huggingface.co/blog', color: '#ffd21e' },
   'openai': { name: 'OpenAI News', shortName: 'OpenAI', home: 'https://openai.com/news/', color: '#111111' },
+  'security': { name: '安全', shortName: '安全', home: 'https://github.com/advisories', color: '#0f766e' },
   'anthropic': { name: 'Anthropic', shortName: 'Anthropic', home: 'https://www.anthropic.com/news', color: '#b66b4b' },
 }
 
